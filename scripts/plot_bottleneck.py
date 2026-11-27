@@ -1,13 +1,15 @@
-"""Accuracy vs bottleneck dimension, two agents (latent d / d/2), every method.
+r"""Accuracy vs bottleneck dimension, two agents (latent d / d/2), every method.
 
 Reads the finished runs of ``just train-compression`` (wandb project
 <dataset>_2agents_bottleneck, one group per method) from the wandb remote and
 plots test accuracies against the latent dimension d of agent 0 (agent 1 has
-d/2), mean and standard deviation over seeds:
+d/2), mean ± sd over seeds, in the look of the paper's pilot ablation figure
+(results/ablation/pilot_ablation.pdf). C_k = classes agent k trained on; i receives
+from the sender j:
 
-  bottleneck_split.{pdf,png}     the paper's fig:compression: comm on the classes only the
-                                 receiver trained on, comm on the classes both trained on,
-                                 private on the agent's own classes
+  bottleneck_split.{pdf,png}     the paper's fig:compression: (a) comm on C_i \ C_j,
+                                 (b) comm on C_i ∩ C_j, (c) private on C_i
+  bottleneck_rx_seen.{pdf,png}   same with (b) comm on C_i
   bottleneck.{pdf,png}           communication, private, comm on receiver-only classes
   bottleneck_rx_scope.{pdf,png}  communication on every class the receiver trained on,
                                  and on the classes only the receiver trained on
@@ -39,27 +41,36 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.utils.plotting import use_style  # noqa: E402
 
-# config name (= wandb group) -> label, in legend order
+# config name (= wandb group) -> (label, colour), in legend order. Non-coop orange and
+# DiSheafFRL blue as in the pilot ablation; Non-coop the only dotted line.
 METHODS = {
-    'non_cooperative': 'Non-coop',
-    'sheaf_fmtl': 'Sheaf-FMTL',
-    'comfed': 'ComFed',
-    'fedproto': 'FedProto',
-    'fedmuscle': 'FedMuscle',
-    'fedre': 'FedRE',
-    'sheaf_frl': 'SheafFRL',
-    'di_sheaf_frl': 'DiSheafFRL',
+    'non_cooperative': ('Non-coop', 'tab:orange'),
+    'di_sheaf_frl': ('DiSheafFRL', 'tab:blue'),
+    'sheaf_frl': ('SheafFRL', 'tab:green'),
+    'sheaf_fmtl': ('Sheaf-FMTL', 'tab:purple'),
+    'comfed': ('ComFed', 'tab:red'),
+    'fedproto': ('FedProto', 'tab:brown'),
+    'fedmuscle': ('FedMuscle', 'tab:pink'),
+    'fedre': ('FedRE', 'tab:gray'),
 }
+# metric -> (panel title, markdown column)
 TITLES = {
-    'comm': 'Communication accuracy',
-    'private': 'Private accuracy',
-    'comm_rx_seen': 'Comm., classes seen by receiver',
-    'comm_rx_only': 'Comm., classes seen by receiver only',
-    'comm_both_seen': 'Comm., classes seen by both',
-    'private_seen': 'Private accuracy, own classes',
+    'comm': ('Communication accuracy', 'comm'),
+    'private': ('Private accuracy', 'private'),
+    'comm_rx_seen': (r'Comm. accuracy on $\mathcal{C}_i$', 'comm on C_i'),
+    'comm_rx_only': (
+        r'Comm. accuracy on $\mathcal{C}_i \setminus \mathcal{C}_j$',
+        'comm on C_i \\ C_j',
+    ),
+    'comm_both_seen': (
+        r'Comm. accuracy on $\mathcal{C}_i \cap \mathcal{C}_j$',
+        'comm on C_i ∩ C_j',
+    ),
+    'private_seen': (r'Private accuracy on $\mathcal{C}_i$', 'private on C_i'),
 }
 FIGURES = {
     'bottleneck_split': ('comm_rx_only', 'comm_both_seen', 'private_seen'),
+    'bottleneck_rx_seen': ('comm_rx_only', 'comm_rx_seen', 'private_seen'),
     'bottleneck': ('comm', 'private', 'comm_rx_only'),
     'bottleneck_rx_scope': ('comm_rx_seen', 'comm_rx_only'),
 }
@@ -156,34 +167,42 @@ def load_runs(project: str) -> pd.DataFrame:
 
 
 def plot(stats: pd.DataFrame, ds: list[int], keys: tuple, path: Path) -> None:
-    """One panel per metric against d, mean ± std over seeds."""
-    fig, axes = plt.subplots(
-        1, len(keys), figsize=(8 * len(keys), 6), sharex=True
-    )
-    for ax, key in zip(axes, keys, strict=True):
-        for method, label in METHODS.items():
+    """One panel per metric against d, mean ± sd over seeds, shared legend on top."""
+    fig, axs = plt.subplots(1, len(keys), figsize=(2.3 * len(keys), 2.9))
+    for n, (ax, metric) in enumerate(zip(axs, keys, strict=True)):
+        for method, (label, color) in METHODS.items():
             if method not in stats.index.get_level_values('method'):
                 continue
-            s = stats.loc[method, key].dropna(subset=['mean'])
-            ls = '-' if 'sheaf_frl' in method else '--'
-            ax.plot(s.index, s['mean'], marker='o', ls=ls, label=label)
-            ax.fill_between(
+            s = stats.loc[method, metric].dropna(subset=['mean'])
+            std = s['std'].fillna(0)
+            ax.errorbar(
                 s.index,
-                s['mean'] - s['std'].fillna(0),
-                s['mean'] + s['std'].fillna(0),
-                alpha=0.2,
+                s['mean'],
+                # no run exceeds 100%: stop the upper bar there (lower bar = full sd)
+                yerr=[std, (s['mean'] + std).clip(upper=100) - s['mean']],
+                color=color,
+                ls=':' if method == 'non_cooperative' else '-',
+                marker='o',
+                capsize=2,
+                label=label,
             )
         ax.set_xscale('log', base=2)
-        ax.set_xticks(ds)
-        ax.set_xticklabels([f'{d}/{d // 2}' for d in ds])
-        ax.set_xlabel('Latent dimension (agent 0 / agent 1)')
-        ax.set_title(TITLES[key])
-        ax.set_ylabel(r'Accuracy (\%)')
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc='lower center', ncol=4, frameon=False)
-    fig.tight_layout(rect=(0, 0.2, 1, 1))  # room for the shared legend below
-    for ext in ('pdf', 'png'):
-        fig.savefig(path.with_suffix(f'.{ext}'))
+        ax.set_xticks(ds, [f'{d}/{d // 2}' for d in ds], rotation=45)
+        ax.minorticks_off()
+        ax.set_title(f'({"abc"[n]}) {TITLES[metric][0]}')
+        ax.set_xlabel('Latent dimension')
+    handles, labels = axs[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc='upper center',
+        bbox_to_anchor=(0.5, 1.0),
+        ncol=4,
+        frameon=False,
+    )
+    fig.tight_layout(rect=(0, 0, 1, 0.9))  # room for the legend on top
+    for ext in ('png', 'pdf'):
+        fig.savefig(path.with_suffix(f'.{ext}'), bbox_inches='tight')
     plt.close(fig)
 
 
@@ -200,15 +219,37 @@ def main() -> None:
 
     matplotlib.use('Agg')
     use_style()
-    plt.rcParams['lines.markersize'] = (
-        9  # house size hides the overlapping curves
+    # paper-width figure as the pilot ablation: Times text, STIX math, small markers
+    plt.rcParams.update(
+        {
+            'text.usetex': False,
+            'mathtext.fontset': 'stix',
+            # Times metric-compatible fallbacks where Times New Roman is not installed
+            'font.serif': [
+                'Times New Roman',
+                'Times',
+                'Nimbus Roman',
+                'TeX Gyre Termes',
+                'Liberation Serif',
+            ],
+            'font.size': 8,
+            'axes.titlesize': 8,
+            'axes.labelsize': 8,
+            'xtick.labelsize': 7,
+            'ytick.labelsize': 7,
+            'legend.fontsize': 7,
+            'lines.markersize': 3,
+            'lines.linewidth': 1.2,
+            'savefig.dpi': 300,
+            'axes.grid': False,
+        }
     )
     out.mkdir(parents=True, exist_ok=True)
     for name, keys in FIGURES.items():
         plot(stats, ds, keys, out / name)
 
     lines = [
-        '| method | d | ' + ' | '.join(TITLES.values()) + ' | seeds |',
+        '| method | d | ' + ' | '.join(col for _, col in TITLES.values()) + ' | seeds |',
         '|' + '---|' * (len(TITLES) + 3),
     ]
     order = {m: i for i, m in enumerate(METHODS)}
@@ -218,7 +259,7 @@ def main() -> None:
             f'{row[(k, "mean")]:.1f} ± {row[(k, "std")]:.1f}' for k in TITLES
         ]
         lines.append(
-            f'| {METHODS[method]} | {d}/{d // 2} | {" | ".join(cells)} | {row[("comm", "count")]} |'
+            f'| {METHODS[method][0]} | {d}/{d // 2} | {" | ".join(cells)} | {int(row[("comm", "count")])} |'
         )
     (out / 'bottleneck.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))

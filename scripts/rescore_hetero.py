@@ -11,6 +11,7 @@ is built for it (no tv / lmin).
 
     private          agent's own decoder on its test latents (mean over agents)
     private_seen     same, only the classes the agent trained on
+    private_unseen   same, only the classes the agent never trained on
     comm             receiver's decoder on the sender's mapped test latents
                      (pooled over the directed edges)
     comm_both_seen   comm on classes both the sender and the receiver trained on
@@ -18,6 +19,7 @@ is built for it (no tv / lmin).
                      sender did or not (sender-only classes excluded)
     comm_rx_only     comm on classes only the receiver trained on (the
                      sender never saw them)
+    comm_tx_only     comm on classes only the sender trained on
     mrr              instance-retrieval MRR on the test set through the maps
     misalign         coboundary residual per edge / (d_s + d_r), mean over
                      edges (both from ``evaluate_misalignment_loss``; for
@@ -93,10 +95,12 @@ METHODS = {
 COLUMNS = {
     'private': 'private',
     'private_seen': 'private seen',
+    'private_unseen': 'private unseen',
     'comm': 'comm',
     'comm_both_seen': 'comm TX+RX seen',
     'comm_rx_seen': 'comm RX seen',
     'comm_rx_only': 'comm only RX seen',
+    'comm_tx_only': 'comm only TX seen',
     'mrr': 'MRR',
     'misalign': 'misalign',
     'tv': 'TV',
@@ -105,7 +109,8 @@ COLUMNS = {
     'lmin_learned': 'λ_min learned',
 }
 PERCENT = {
-    'private', 'private_seen', 'comm', 'comm_both_seen', 'comm_rx_seen', 'comm_rx_only', 'mrr',
+    'private', 'private_seen', 'private_unseen', 'comm', 'comm_both_seen', 'comm_rx_seen',
+    'comm_rx_only', 'comm_tx_only', 'mrr',
 }
 POSTHOC = SheafFRL._POSTHOC_METHODS  # the mixin methods that make up the pipeline
 
@@ -234,11 +239,13 @@ def score(run, project: str, device: str) -> dict[str, float]:
         out.update(
             private=(seen[0] + unseen[0]) / (seen[1] + unseen[1]),
             private_seen=acc['test/scope/private_seen'],
+            private_unseen=acc['test/scope/private_unseen'],
             comm=acc['test/scope/comm_all'],
             comm_both_seen=acc['test/scope/comm_both_seen'],
             comm_rx_seen=sum(scope.counts[k][0] for k in rx_seen)
             / sum(scope.counts[k][1] for k in rx_seen),
             comm_rx_only=acc['test/scope/comm_tx_unseen_rx_seen'],
+            comm_tx_only=acc['test/scope/comm_tx_seen_rx_unseen'],
         )
         if native:
             out.update(transport_misalignment(orch, Z, neighbors))
