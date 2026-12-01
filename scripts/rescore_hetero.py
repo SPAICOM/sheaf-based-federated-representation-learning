@@ -1,7 +1,7 @@
 """Re-score finished heterogeneity runs from their checkpoints, one protocol for every method.
 
-For each finished run of the selected wandb groups (one group per method),
-the final checkpoint (logs/<project>/<run_id>/checkpoints/) is reloaded into
+For each registered run of the selected groups (one group per method),
+the final checkpoint (checkpoints/<project>/, see src/utils/store.py) is reloaded into
 the run's orchestrator and evaluated on the shared test split with the
 post-hoc pipeline of ``PostTrainingAlignmentMixin`` (one map per edge fitted
 on the pilots, ``alignment_method`` of the run), the SheafFRL family included.
@@ -34,10 +34,11 @@ is built for it (no tv / lmin).
 
 Recomputed ``private`` / ``comm`` are checked against the logged
 ``test/avg_*_task_perf`` (|Δ| reported).
-Per-run results are cached in results/<project>/rescore/<run_id>.json
-(``--force`` recomputes); the per-run values go to results/<project>/rescore/runs.csv
-(read by scripts/table_main.py and scripts/table_comm_epochs.py) and the table (mean ± std
-over seeds, in %) to results/<project>/rescore/table.{md,csv}.
+Per-run results are written to results/<project>/scores/<run_id>.parquet and
+reused (``--force`` recomputes; scripts/table_main.py and
+scripts/table_comm_epochs.py read them); the table over all scored runs (mean ± std
+over seeds, in %) goes to results/<project>/tables/rescore.{md,csv}. A run
+without a checkpoint keeps its existing score. No network access.
 
     uv run python scripts/rescore_hetero.py cifar10_4agents_full
     uv run python scripts/rescore_hetero.py cifar10_4agents_full --groups comfed,sheaf_frl --force
@@ -47,7 +48,6 @@ import os
 
 os.environ['WANDB_MODE'] = 'disabled'  # rebuilding the orchestrator must not start a run
 import argparse
-import json
 import sys
 import types
 from pathlib import Path
@@ -55,7 +55,6 @@ from types import SimpleNamespace
 
 import pandas as pd
 import torch
-import wandb
 from omegaconf import OmegaConf
 from PIL import Image
 from torchvision.transforms.functional import to_tensor
@@ -69,6 +68,7 @@ from multi_agent_experiment import (  # noqa: E402
 )
 from posthoc_on_sheaf_encoders import _setup  # noqa: E402
 
+from src.utils import store  # noqa: E402
 from src.communication.alignment_mixin import (  # noqa: E402
     PostTrainingAlignmentMixin,
 )
@@ -117,15 +117,15 @@ POSTHOC = SheafFRL._POSTHOC_METHODS  # the mixin methods that make up the pipeli
 
 def load(run, project: str, device: str):
     """Orchestrator and datamodule of one finished run, final checkpoint loaded."""
-    ckpts = sorted((ROOT / 'logs' / project / run.id / 'checkpoints').glob('*.ckpt'))
-    if not ckpts:
-        raise FileNotFoundError(f'no checkpoint under logs/{project}/{run.id}/checkpoints')
+    ckpt = store.checkpoint(project, run.id)
+    if ckpt is None:
+        raise FileNotFoundError(f'no checkpoint under checkpoints/{project} for run {run.id}')
     cfg = OmegaConf.create(run.config)
     dm, neighbors = _setup(cfg)
     per_agent = _parse_per_agent_cfg(cfg)
     agents, dims = _build_agents(cfg, dm, per_agent)
     orch = _build_orchestrator(cfg, agents, neighbors, dims, per_agent)
-    state = torch.load(ckpts[-1], map_location='cpu', weights_only=False)['state_dict']
+    state = torch.load(ckpt, map_location='cpu', weights_only=False)['state_dict']
     orch.load_state_dict(state, strict=True)
     orch.to(device).eval()
     orch._trainer = SimpleNamespace(datamodule=dm)
@@ -266,7 +266,7 @@ def score(run, project: str, device: str) -> dict[str, float]:
 
     if hasattr(orch, 'stiefel_matrices'):  # SheafFRL family: learned restriction maps
         learned = {
-            tuple(int(t) for t in key.split('_')): V.detach().float().T
+            tuple(int(t) for t in key.split('_')): V.detach().float().cpu().T
             for key, V in orch.stiefel_matrices.items()
         }
         L = sheaf_laplacian(learned, dims)
@@ -308,47 +308,55 @@ def markdown(df: pd.DataFrame) -> str:
 
 
 def main() -> None:
-    """Score every finished run of the groups (cached) and write the table."""
+    """Score every finished run of the groups that has a checkpoint (cached) and write the table."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('project')
-    parser.add_argument('--groups', default=','.join(METHODS), help='comma-separated wandb groups')
+    parser.add_argument('project', help='experiment config name')
+    parser.add_argument('--groups', default=','.join(METHODS), help='comma-separated run groups')
     parser.add_argument('--force', action='store_true', help='recompute cached runs')
     args = parser.parse_args()
 
-    out_dir = ROOT / 'results' / args.project / 'rescore'
-    out_dir.mkdir(parents=True, exist_ok=True)
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    api = wandb.Api()
-    path = f'{api.default_entity}/{args.project}'
+    device = (
+        'cuda'
+        if torch.cuda.is_available()
+        else ('mps' if torch.backends.mps.is_available() else 'cpu')
+    )
+    api = store.Api()
 
-    rows = []
+    rows, missing = [], []
     for group in args.groups.split(','):
-        for listed in api.runs(path, filters={'group': group, 'state': 'finished'}):
-            run = api.run(f'{path}/{listed.id}')
-            cache = out_dir / f'{run.id}.json'
-            if cache.exists() and not args.force:
-                res = json.loads(cache.read_text())
-            else:
-                res = score(run, args.project, device)
-                cache.write_text(json.dumps(res, indent=1))
-                torch.cuda.empty_cache()
+        for run in api.runs(args.project, filters={'group': group, 'state': 'finished'}):
+            res = store.load_score(args.project, run.id)
+            stale = res is not None and 'comm_both_seen' not in res  # older column set
+            if res is None or args.force or stale:
+                if store.checkpoint(args.project, run.id) is None:
+                    if res is None:
+                        missing.append(f'{group}/{run.id}')
+                        continue
+                else:
+                    res = score(run, args.project, device)
+                    store.save_score(args.project, run, res)
+                    if device == 'cuda':
+                        torch.cuda.empty_cache()
             seed = run.config.get('seed')
-            deltas = ', '.join(f'{k} {v:+.4f}' for k, v in res.items() if k.startswith('delta_'))
+            deltas = ', '.join(
+                f'{k} {v:+.4f}' for k, v in res.items() if k.startswith('delta_') and v == v
+            )
             print(f'{group:16s} {run.id} seed {seed}: comm {res["comm"]:.4f} ({deltas})', flush=True)
             rows.append({'group': group, 'run_id': run.id, 'seed': seed, **res})
+    if missing:
+        print(f'not scored, no checkpoint here ({len(missing)}): {" ".join(missing)}')
 
-    # per-run values, merged with the groups re-scored earlier (the paper tables rank on these)
-    runs = pd.DataFrame(rows)
-    if (out_dir / 'runs.csv').exists():
-        old = pd.read_csv(out_dir / 'runs.csv')
-        runs = pd.concat([old[~old.run_id.isin(runs.run_id)], runs], ignore_index=True)
-    runs = runs.sort_values(['group', 'seed'], kind='stable')
-    runs.to_csv(out_dir / 'runs.csv', index=False)
-    df = table(runs)
-    df.to_csv(out_dir / 'table.csv', index=False)
-    (out_dir / 'table.md').write_text(markdown(df))
+    scores = store.load_scores(args.project)
+    if scores.empty:
+        print(f'{args.project}: nothing scored')
+        return
+    out_dir = ROOT / 'results' / args.project / 'tables'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df = table(scores)
+    df.to_csv(out_dir / 'rescore.csv', index=False)
+    (out_dir / 'rescore.md').write_text(markdown(df))
     print(markdown(df))
-    print(f'-> {out_dir}/table.md')
+    print(f'-> {out_dir}/rescore.md')
 
 
 if __name__ == '__main__':

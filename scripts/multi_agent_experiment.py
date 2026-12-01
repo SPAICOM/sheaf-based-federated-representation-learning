@@ -36,6 +36,7 @@ from __future__ import annotations
 import copy
 import gc
 import inspect
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
@@ -51,6 +52,7 @@ from hydra.utils import get_class, instantiate
 from lightning import Trainer, seed_everything
 from omegaconf import DictConfig, OmegaConf, open_dict
 
+from src.utils import store  # noqa: E402
 from src.utils import remove_non_empty_dir
 from src.utils.graph_generator import generate_neighbors
 from src.utils.progress import EpochProgressBar, StatusFileCallback
@@ -775,6 +777,26 @@ def main(cfg: DictConfig) -> float:
         )
 
     df = pd.DataFrame(rows)
+
+    # Final checkpoint and logged metrics into the local store (src/utils/store.py);
+    # smoke runs (WANDB_MODE=disabled) register nothing.
+    if os.environ.get('WANDB_MODE') != 'disabled' and trainer.is_global_zero:
+        run_config = OmegaConf.to_container(cfg, resolve=True)
+        run_config['orchestrator_name'] = orch_name
+        variant = ''
+        if '2agents_bottleneck' in cfg.logger.project:  # latent width of agent 0
+            agents_cfg = run_config['model']['agents']
+            first = agents_cfg.get(0, agents_cfg.get('0'))
+            variant = f'd{first["encoder_hidden_dims"][-1]}'
+        store.export_run(
+            cfg.logger.project,
+            str(logger.version),
+            group=str(cfg.study_name),
+            config=run_config,
+            summary={**cb, 'epoch': trainer.current_epoch},
+            checkpoint_path=getattr(trainer.checkpoint_callback, 'best_model_path', None),
+            variant=variant,
+        )
 
     # Per-agent summary for the console; the numbers live on wandb.
     print(

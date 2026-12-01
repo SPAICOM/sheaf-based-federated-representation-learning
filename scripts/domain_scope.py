@@ -23,7 +23,7 @@ results/<project>/domain_scope_report.md, has:
                       each neighbour, with the change vs --baseline paired by seed (the seed also
                       draws the split and the pilots); bold when it has the same sign in every seed
 
-results/<project>/domain_scope.csv holds one row per run, cell and test domain; it feeds
+results/<project>/domain_scope.parquet holds one row per run, cell and test domain; it feeds
 scripts/plot_domain_scope.py.
 
     uv run python scripts/domain_scope.py domainnet_6agents
@@ -31,16 +31,16 @@ scripts/plot_domain_scope.py.
 """
 
 import argparse
-import csv
 import json
 import sys
 from pathlib import Path
 
+import pandas as pd
 import torch
-import wandb
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils import store  # noqa: E402
 from rescore_hetero import POSTHOC, bind_posthoc, encode, load  # noqa: E402
 
 from src.communication.alignment_mixin import (  # noqa: E402
@@ -469,7 +469,7 @@ def main() -> None:
         if torch.cuda.is_available()
         else ('mps' if torch.backends.mps.is_available() else 'cpu')
     )
-    api = wandb.Api()
+    api = store.Api()
     path = f'{api.default_entity}/{a.project}'
 
     wanted = set(a.runs.split(',')) if a.runs else None
@@ -534,13 +534,10 @@ def main() -> None:
         for r in seeds.values()
         for row in long_rows(r)
     ]
-    with open(out / 'domain_scope.csv', 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
+    pd.DataFrame(rows).to_parquet(out / 'domain_scope.parquet', index=False)
     print(text)
     print(
-        f'wrote {out}/domain_scope_report.md and domain_scope.csv ({len(rows)} rows)'
+        f'wrote {out}/domain_scope_report.md and domain_scope.parquet ({len(rows)} rows)'
     )
 
 

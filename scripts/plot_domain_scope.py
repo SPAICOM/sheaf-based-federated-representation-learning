@@ -1,6 +1,6 @@
 """Figures of the per-domain scores of scripts/domain_scope.py (one or more projects, several seeds).
 
-Reads results/<project>/domain_scope.csv (one row per run, cell and test domain) and writes, to --out:
+Reads results/<project>/domain_scope.parquet (one row per run, cell and test domain) and writes, to --out:
 
     lambda_delta.{pdf,png}        change vs non-coop (paired by seed, mean ± std) against lambda:
                                   comm and private, on the agent's own domain and on the unseen ones
@@ -83,7 +83,7 @@ plt.rcParams.update(
 
 def load(project: str) -> pd.DataFrame:
     """Cells of one project (no @ pooled rows), with correct counts and the lambda of the run."""
-    df = pd.read_csv(ROOT / 'results' / project / 'domain_scope.csv')
+    df = pd.read_parquet(ROOT / 'results' / project / 'domain_scope.parquet')
     df = df[~df.test_domain.str.startswith('@')].copy()
     df['correct'] = (df.acc.fillna(0) / 100 * df.n).round()
     df['lam'] = [

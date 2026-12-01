@@ -1,6 +1,6 @@
 r"""Paper tables tab:main (task accuracy) and tab:geom (alignment) of the four 4-agent benchmarks.
 
-Reads results/<project>/rescore/runs.csv, written by scripts/rescore_hetero.py (one post-hoc
+Reads results/<project>/scores/*.parquet, written by scripts/rescore_hetero.py (one post-hoc
 protocol for every method, from the final checkpoints), for
 
     CIFAR-10 cifar10_4agents_full   FEMNIST femnist_4agents_shift
@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 import sys  # noqa: E402
 
 sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 from src.utils.paper_tables import (  # noqa: E402
     md_cell,
     mean_sd,
@@ -81,14 +82,17 @@ def load() -> dict[str, pd.DataFrame]:
     """Per dataset, one row per (method, seed) with the rescored values."""
     out = {}
     for label, project in DATASETS.items():
-        path = ROOT / 'results' / project / 'rescore' / 'runs.csv'
-        if not path.exists():
+        df = store.load_scores(project)
+        if df.empty:
             print(
-                f'{label}: {path.relative_to(ROOT)} missing (`just tables-benchmarks` re-scores it), left empty'
+                f'{label}: no scores under results/{project}/scores (`just tables-benchmarks` re-scores), left empty'
             )
             continue
-        df = pd.read_csv(path)
-        df = df[df.group.isin(METHODS)]
+        df = df[df.group.isin(METHODS)].sort_values('created_at', ascending=False)
+        for g, name in METHODS.items():
+            n = df[df.group == g].seed.nunique()
+            if n < 3:
+                print(f'WARNING {label} {name}: {n} of 3 seeds scored')
         dup = df.duplicated(['group', 'seed'], keep='first')
         for _, r in df[dup].iterrows():
             print(

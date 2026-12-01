@@ -1,7 +1,7 @@
 r"""Accuracy vs bottleneck dimension, two agents (latent d / d/2), every method.
 
-Reads the finished runs of ``just train-compression`` (wandb project
-<dataset>_2agents_bottleneck, one group per method) from the wandb remote and
+Reads the finished runs of ``just train-compression`` (experiment
+<dataset>_2agents_bottleneck, one group per method) from the local store and
 plots test accuracies against the latent dimension d of agent 0 (agent 1 has
 d/2), mean ± sd over seeds, in the look of the paper's pilot ablation figure
 (results/ablation/pilot_ablation.pdf). C_k = classes agent k trained on; i receives
@@ -18,27 +18,26 @@ Class scopes are the ones of src/utils/class_scope.py (micro-averaged over the
 two directed edges). "Seen by Rx" pools the scopes both_seen and
 tx_unseen_rx_seen with their logged sample counts. ComFed communicates through
 its own projections and logs no scopes in training: its scoped accuracies come
-from the re-scoring cache results/<project>/rescore/<run_id>.json, which
+from the re-scoring cache results/<project>/scores/<run_id>.parquet, which
 ``just figure-compression`` fills first (``rescore_hetero.py <project> --groups comfed``).
 
 Only the latent dims the config still sweeps are plotted. Writes everything plus the
-table bottleneck.md to results/<project>/.
+table bottleneck.md to results/<project>/figures/.
 
     uv run python scripts/plot_bottleneck.py femnist
 """
 
-import json
 import sys
 from pathlib import Path
 
 import matplotlib
 import matplotlib.pyplot as plt
 import pandas as pd
-import wandb
 from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 from src.utils.plotting import use_style  # noqa: E402
 
 # config name (= wandb group) -> (label, colour), in legend order. Non-coop orange and
@@ -85,28 +84,11 @@ def latent_dim(config: dict, agent: int) -> int:
     )
 
 
-def scoped(summary, cache: Path) -> dict[str, float]:
-    """Scoped accuracies (src/utils/class_scope.py), NaN if unavailable."""
-    nb, nr = (
-        summary.get(S + 'n_comm_both_seen'),
-        summary.get(S + 'n_comm_tx_unseen_rx_seen'),
-    )
-    if nb is not None and nr is not None:
-        both, rx_only = (
-            summary[S + 'comm_both_seen'],
-            summary[S + 'comm_tx_unseen_rx_seen'],
-        )
-        return {
-            'comm_rx_seen': (both * nb + rx_only * nr) / (nb + nr),
-            'comm_rx_only': rx_only,
-            'comm_both_seen': both,
-            'private_seen': summary.get(S + 'private_seen', float('nan')),
-        }
-    keys = ('comm_rx_seen', 'comm_rx_only', 'comm_both_seen', 'private_seen')
-    if cache.exists():  # ComFed: re-scored with its own projections
-        res = json.loads(cache.read_text())
-        return {k: res.get(k, float('nan')) for k in keys}
-    return dict.fromkeys(keys, float('nan'))
+def scoped(project: str, run_id: str) -> dict:
+    """Class-scope accuracies of one run, from its checkpoint scores."""
+    res = store.load_score(project, run_id) or {}
+    keys = ('comm', 'private', 'comm_rx_seen', 'comm_rx_only', 'comm_both_seen', 'private_seen')
+    return {k: res.get(k, float('nan')) for k in keys}
 
 
 def swept_dims(project: str) -> set[int]:
@@ -120,31 +102,13 @@ def swept_dims(project: str) -> set[int]:
 
 def load_runs(project: str) -> pd.DataFrame:
     """One row per finished run: method, d, seed, accuracies in %."""
-    api = wandb.Api()
-    if project not in {p.name for p in api.projects(api.default_entity)}:
-        raise SystemExit(
-            f'{api.default_entity}/{project} does not exist yet: run `just train-compression` first'
-        )
     rows = []
-    path = f'{api.default_entity}/{project}'
-    for listed in api.runs(path, filters={'state': 'finished'}):
-        if listed.group not in METHODS:
+    for run in store.runs(project):
+        if run.group not in METHODS or run.state != 'finished':
             continue
-        run = api.run(f'{path}/{listed.id}')  # listings carry no config
-        acc = {
-            'comm': run.summary.get('test/avg_comm_task_perf', float('nan')),
-            'private': run.summary.get(
-                'test/avg_private_task_perf', float('nan')
-            ),
-            **scoped(
-                run.summary,
-                ROOT / 'results' / project / 'rescore' / f'{run.id}.json',
-            ),
-        }
+        acc = scoped(project, run.id)
         if pd.isna(acc['comm_rx_only']):
-            print(
-                f'{run.group} {run.id}: no class-scope accuracies (not re-scored)'
-            )
+            print(f'{run.group} {run.id}: not scored (scripts/rescore_hetero.py {project})')
         rows.append(
             {
                 'method': run.group,
@@ -210,7 +174,8 @@ def main() -> None:
     """Plot the accuracies against d and write the table."""
     dataset = sys.argv[1] if len(sys.argv) > 1 else 'femnist'
     project = f'{dataset}_2agents_bottleneck'
-    out = ROOT / 'results' / project
+    out = ROOT / 'results' / project / 'figures'
+    out.mkdir(parents=True, exist_ok=True)
     runs = load_runs(project)
     stats = runs.groupby(['method', 'd'])[list(TITLES)].agg(
         ['mean', 'std', 'count']

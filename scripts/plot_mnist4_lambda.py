@@ -6,10 +6,10 @@ from pathlib import Path
 import matplotlib
 import matplotlib.pyplot as plt
 import pandas as pd
-import wandb
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 # Repository imports require the project root on sys.path.
 from src.utils.plotting import use_style  # noqa: E402
 
@@ -30,7 +30,7 @@ plt.rcParams.update(
     }
 )
 
-api = wandb.Api()
+api = store.Api()
 project = 'mnist_4agents_shift'
 prefix = 'mnist4_di_clean_bs256'
 selected = [

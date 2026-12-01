@@ -12,11 +12,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
-import wandb
 from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils import store  # noqa: E402
 # Repository imports require the project root on sys.path.
 import plot_pilot_tsne as enc  # noqa: E402
 from multi_agent_experiment import (  # noqa: E402
@@ -33,7 +33,7 @@ enc.DEV = 'cuda'
 torch.set_num_threads(4)
 OUT = ROOT / 'results/mnist_4agents_shift/pilots'
 OUT.mkdir(parents=True, exist_ok=True)
-api = wandb.Api()
+api = store.Api()
 project = 'mnist_4agents_shift'
 prefixes = ('mnist4_di_clean_bs256_check_', 'mnist4_di_clean_bs256_pilots_')
 runs = [
@@ -55,7 +55,7 @@ for r in runs:
         cfg, agents, neighbors, dims, _parse_per_agent_cfg(cfg)
     )
     checkpoints = list(
-        (ROOT / 'logs' / project / r.id / 'checkpoints').glob('epoch=99*.ckpt')
+        store.checkpoint_dir(project, r.id).glob('epoch=99*.ckpt')
     )
     assert len(checkpoints) == 1
     orch.load_state_dict(

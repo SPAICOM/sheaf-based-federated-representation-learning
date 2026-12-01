@@ -27,10 +27,10 @@ import pandas as pd
 import torch
 from omegaconf import OmegaConf
 
-import wandb
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils import store  # noqa: E402
 import plot_pilot_tsne as enc  # noqa: E402
 from multi_agent_experiment import (  # noqa: E402
     _build_agents,
@@ -90,7 +90,7 @@ OUT = ROOT / args.out
 OUT.mkdir(parents=True, exist_ok=True)
 enc.DEV = 'cuda'
 torch.set_num_threads(4)
-api = wandb.Api()
+api = store.Api()
 entity = api.default_entity
 
 
@@ -130,7 +130,7 @@ def load(project, r):
         cfg, agents, neighbors, dims, _parse_per_agent_cfg(cfg)
     )
     ckpt = list(
-        (ROOT / 'logs' / project / r.id / 'checkpoints').glob('epoch=99*.ckpt')
+        store.checkpoint_dir(project, r.id).glob('epoch=99*.ckpt')
     )
     assert len(ckpt) == 1, (r.id, ckpt)
     orch.load_state_dict(

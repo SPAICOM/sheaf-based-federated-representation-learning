@@ -15,20 +15,20 @@ test *args="":
 
 # ── Paper results ──────────────────────────────────────────────────────────────
 # One pair of routines per result of the paper: `train-*` runs the experiment
-# (Hydra multirun, metrics and checkpoints to wandb and logs/), the matching
-# table/figure routine rebuilds the result from wandb and the checkpoints into
-# results/. README.md lists the pairing. Extra arguments are Hydra overrides,
+# (Hydra multirun; final checkpoint to checkpoints/, logged metrics to results/ and wandb),
+# the matching table/figure routine rebuilds the result offline from those two
+# folders into results/. README.md lists the pairing. Extra arguments are Hydra overrides,
 # e.g. `just train-ablation-comm-epochs seed=42`; long runs go through
 # `just launch <name> <n_jobs> "<routine>"`.
 
 # Lambda grid on seed 42, best test comm into tuned_lmb, then seeds 43/44 (scripts/tune_and_run.py);
-# resumes from wandb. Options: methods list, --jobs N, --grid 1e-2,1e-1, --dry-run.
+# resumes from the local run registry. Options: methods list, --jobs N, --grid 1e-2,1e-1, --dry-run.
 # Tab. main + Tab. geom, train one benchmark (mnist | fashionmnist | femnist | cifar10): 4 agents, 8 methods
 train-benchmark dataset *args="":
     uv run python scripts/tune_and_run.py {{dataset}} {{args}}
 
 # Re-scores every run of the four benchmarks from its checkpoint with one post-hoc protocol
-# (cached in results/<project>/rescore/), then ranks the methods as in the paper.
+# (cached in results/<project>/scores/), then ranks the methods as in the paper.
 # Tab. main + Tab. geom → results/paper/tab_{main,geom}.{tex,md}
 tables-benchmarks:
     for p in cifar10_4agents_full femnist_4agents_shift mnist_4agents_shift fashionmnist_4agents_shift; do uv run python scripts/rescore_hetero.py $p; done
@@ -40,10 +40,10 @@ tables-benchmarks:
 train-compression *args="":
     uv run python scripts/tune_and_run.py femnist --study bottleneck {{args}}
 
-# ComFed logs no class split in training: its checkpoints are re-scored first (cached).
-# Fig. compression → results/femnist_2agents_bottleneck/bottleneck_split.{pdf,png} + bottleneck.md
+# Every checkpoint is scored first (cached).
+# Fig. compression → results/femnist_2agents_bottleneck/figures/bottleneck_split.{pdf,png} + bottleneck.md
 figure-compression:
-    uv run python scripts/rescore_hetero.py femnist_2agents_bottleneck --groups comfed
+    uv run python scripts/rescore_hetero.py femnist_2agents_bottleneck
     uv run python scripts/plot_bottleneck.py femnist
 
 # Every run lands in the wandb project and group its figure script reads. Non-coop and CenterNorm
@@ -122,7 +122,7 @@ train-ablation-comm-epochs *args="":
         orchestrator=ce_di_sheaf_frl orchestrator.comm_percentage=2,5,10,20,40,60,80 seed=42,43,44 \
         'study_name=mnist4_ce_di_comm${orchestrator.comm_percentage}' {{args}}
 
-# Tab. comm-epochs → results/mnist_4agents_shift/comm_epochs/{rows.tex,table.md,runs.csv}
+# Tab. comm-epochs → results/mnist_4agents_shift/tables/comm_epochs/{rows.tex,table.md,runs.csv}
 table-comm-epochs:
     uv run python scripts/rescore_hetero.py mnist_4agents_shift --groups mnist4_ce_di_comm2,mnist4_ce_di_comm5,mnist4_ce_di_comm10,mnist4_ce_di_comm20,mnist4_ce_di_comm40,mnist4_ce_di_comm60,mnist4_ce_di_comm80
     uv run python scripts/table_comm_epochs.py
@@ -186,6 +186,13 @@ unseen-probes study part:
 figure-unseen:
     uv run python scripts/plot_unseen_probes.py
 
+# One PDF per method and edge, both directions in the receiver's latent space, from the final
+# checkpoints (checkpoints/<project>/). Options: projects, --methods a,b, --seed N,
+# --list (run ids and missing checkpoints).
+# t-SNE of every agent pair, FEMNIST + CIFAR-10, non-coop and DiSheafFRL, seed 42 → results/<project>/figures/tsne/
+figure-tsne *args="":
+    uv run python scripts/plot_tsne_pairs.py {{args}}
+
 # DomainNet, 6 agents x 6 domains
 
 # DomainNet data: the 20 best-covered classes of all six domains at 64 px → data/domainnet/dn64_k20_d6/
@@ -202,7 +209,7 @@ train-domainnet setup="domainnet_6agents" *args="":
         orchestrator=di_sheaf_frl orchestrator.max_lmb=0.01,0.03,0.1,0.3 seed=42,43,44 \
         study_name=di_sheaf_frl_lambda {{args}}
 
-# Per-domain scores of every run (cached) → results/<setup>/domain_scope_report.md + domain_scope.csv.
+# Per-domain scores of every run (cached) → results/<setup>/domain_scope_report.md + domain_scope.parquet.
 # DomainNet, both setups: per-domain report + figures → results/domainnet_6agents_figures/
 report-domainnet:
     uv run python scripts/domain_scope.py domainnet_6agents

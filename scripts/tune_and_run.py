@@ -38,10 +38,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-import wandb
 from hydra import compose, initialize_config_dir
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 CONFIG_DIR = ROOT / 'config' / 'hydra'
 METRIC = 'test/avg_comm_task_perf'
 POLL_S = 300
@@ -121,7 +122,7 @@ class Runs:
     """wandb runs of the experiment project, keyed by (seed, lambda)."""
 
     def __init__(self, project: str):
-        self.api = wandb.Api()
+        self.api = store.Api()
         self.entity, self.project = self.api.default_entity, project
         self.path = f'{self.entity}/{project}'
         self.exists = False
@@ -180,8 +181,10 @@ def alive(run) -> bool:
 
 
 def finished(run) -> bool:
-    """Run finished and logged the selection metric."""
-    return run.state == 'finished' and run.summary.get(METRIC) is not None
+    """Run finished: it logged the selection metric, or was imported with its checkpoint."""
+    return run.state == 'finished' and (
+        run.summary.get(METRIC) is not None or run.record['source'] != 'train'
+    )
 
 
 def write_tuned_lmb(path: Path, method: str, lmb: float) -> None:
@@ -283,7 +286,7 @@ class Pipeline:
         while True:
             runs = self.runs.matching(job)
             if any(finished(r) for r in runs):
-                log(f'{job.name}: finished on wandb ({runs[0].id}), skipped')
+                log(f'{job.name}: already trained ({runs[0].id}), skipped')
                 return True
             if not any(alive(r) for r in runs):
                 break
@@ -329,7 +332,7 @@ class Pipeline:
             done = [
                 r
                 for r in runs.get((self.seeds[0], lmb_key(lmb)), [])
-                if finished(r)
+                if finished(r) and r.summary.get(METRIC) is not None
             ]
             if not done:
                 log(

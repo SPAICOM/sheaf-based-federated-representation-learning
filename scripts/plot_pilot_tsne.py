@@ -32,6 +32,7 @@ from torchvision.transforms import ToTensor
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+from src.utils import store  # noqa: E402
 sys.path.insert(0, str(ROOT))
 from multi_agent_experiment import (  # noqa: E402
     _build_agents,
@@ -285,7 +286,7 @@ def main():
             METHOD = r.method
         if not WHITEN:
             METHOD += ' + CenterNorm, no whitening'
-        ck = sorted((ROOT / 'logs' / proj / r.run / 'checkpoints').glob('*.ckpt'))[-1]
+        ck = store.checkpoint(proj, r.run)
         sd = torch.load(ck, map_location='cpu', weights_only=False)['state_dict']
         Z, Y, Zf = {}, {}, {}
         if args.split == 'train':

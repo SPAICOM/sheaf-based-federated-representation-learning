@@ -45,11 +45,25 @@ After the command completes, the development environment will be ready to use. ð
 ## Reproducing the paper
 
 Every study is produced by a short sequence of `just` routines: the `train-*`
-routines run the experiments (metrics and configs go to Weights & Biases,
-`wandb login` once), and the last routine rebuilds the table or figure from
-wandb and, where the paper re-scores runs, from the checkpoints. Run the
-commands in the order given; `just --list` describes every routine. Runs logged
-to a team entity are read with `WANDB_ENTITY=<entity> just <routine>`.
+routines run the experiments (metrics also go to Weights & Biases, `wandb login`
+once), and the last routine rebuilds the table or figure offline, from the local
+store below. Run the commands in the order given; `just --list` describes every
+routine.
+
+### Where checkpoints and results live
+
+Training saves models, inference saves numbers (`src/utils/store.py`):
+
+```
+checkpoints/<experiment>/<group>/[d<d>_]seed<N>_<run_id>/   final checkpoint + run.json
+results/<experiment>/
+    runs/<run_id>.parquet     config and metrics logged in training
+    scores/<run_id>.parquet   metrics recomputed from the checkpoint
+    tables/  figures/         rebuilt from the two above
+results/paper/                tab:main and tab:geom
+```
+
+`<experiment>` is a config name of `config/hydra/`, `<group>` the `study_name`.
 
 ### Paper results
 
@@ -141,6 +155,16 @@ just train-parity
 just figure-parity
 ```
 
+**t-SNE of the agent pairs.** FEMNIST and CIFAR-10 of `tab:main`, non-cooperative
+and DiSheafFRL, seed 42: one PDF per method and edge, with the sender's test
+latents mapped into the receiver's space. No training; it needs the checkpoints
+of those runs in `checkpoints/<project>/`:
+
+```bash
+just figure-tsne --list    # run ids, and which checkpoints are missing
+just figure-tsne
+```
+
 **DomainNet, 6 agents Ã— 6 domains,** without and with label shift:
 
 ```bash
@@ -213,8 +237,8 @@ just launch comm_epochs 21 "just train-ablation-comm-epochs"
 just attach comm_epochs        # or: just dash comm_epochs --once
 ```
 
-Runs are grouped in wandb by method (`logger.group = study_name`, by default
-the method's config name); the table and figure scripts read those groups, and
+Runs are grouped by method (`study_name`, by default the method's config
+name; also the wandb group); the table and figure scripts read those groups, and
 a re-run of the same cell replaces the older run. On macOS, add
 `dataset.num_workers=0` (spawned DataLoader workers cost ~400 MB each).
 

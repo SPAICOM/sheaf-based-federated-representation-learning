@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import date
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -28,6 +29,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 METRICS = {  # column -> summary key(s); pairs are shown as "agent0 / agent1"
     'comm test': 'test/avg_comm_task_perf',
     'comm 0←1': 'test/comm_task_perf_agent_0',
@@ -148,9 +151,8 @@ def main() -> None:
     ap.add_argument('--slug', help='output dir suffix (default: first group)')
     a = ap.parse_args()
 
-    import wandb
 
-    api = wandb.Api()
+    api = store.Api()
     path = f'{api.default_entity}/{a.project}'
     rows, skipped = [], []
     for g in a.groups:

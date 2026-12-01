@@ -7,12 +7,12 @@ includes the one-off pilot exchange of the evaluation maps), the accuracies of t
 alignment diagnostics of tab:geom (MRR, TV, mu_min), mean and s.d. over seeds, ranked as in the
 paper (src/utils/paper_tables.py): traffic, private accuracy and mu_min are not marked.
 
-Accuracies and diagnostics come from results/mnist_4agents_shift/rescore/runs.csv
+Accuracies and diagnostics come from results/mnist_4agents_shift/scores/*.parquet
 (scripts/rescore_hetero.py). The 0% and 100% rows are the MNIST non_cooperative / di_sheaf_frl
 runs of tab:main when they are re-scored on this machine; otherwise the values printed in
 tab:main and tab:geom are used (PAPER_BASELINES), and the script says so.
 
-Writes results/mnist_4agents_shift/comm_epochs/{rows.tex,table.md,runs.csv}; rows.tex holds the
+Writes results/mnist_4agents_shift/tables/comm_epochs/{rows.tex,table.md,runs.csv}; rows.tex holds the
 row bodies of the paper's table.
 
     uv run python scripts/table_comm_epochs.py [--shares 2,5,10,20,40,60,80]
@@ -24,10 +24,10 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-import wandb
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 from src.utils.paper_tables import (  # noqa: E402
     md_cell,
     mean_sd,
@@ -39,7 +39,7 @@ from src.utils.paper_tables import (  # noqa: E402
 PROJECT = 'mnist_4agents_shift'
 GROUP = 'mnist4_ce_di_comm'
 KB_KEY = 'test/train_communication_kilobytes_cumulative'
-OUT = ROOT / 'results' / PROJECT / 'comm_epochs'
+OUT = ROOT / 'results' / PROJECT / 'tables' / 'comm_epochs'
 
 # column -> (markdown header, higher is better or None when not ranked)
 COLS = {
@@ -93,18 +93,15 @@ def load(shares: list[int]) -> pd.DataFrame:
 
     The rho = 0 / 100 rows are included when their runs are re-scored on this machine.
     """
-    path = ROOT / 'results' / PROJECT / 'rescore' / 'runs.csv'
-    if not path.exists():
-        raise SystemExit(
-            f'{path.relative_to(ROOT)} missing: run `just table-comm-epochs` (it re-scores first)'
-        )
-    runs = pd.read_csv(path)
+    runs = store.load_scores(PROJECT)
+    if runs.empty:
+        raise SystemExit(f'no scores under results/{PROJECT}/scores: run `just table-comm-epochs`')
     rho = {f'{GROUP}{p}': p for p in shares} | {
         g: p for p, g in BASELINE_GROUPS.items()
     }
     runs = runs[runs.group.isin(rho)].copy()
     runs['rho'] = runs.group.map(rho)
-    api = wandb.Api()
+    api = store.Api()
     runs['mb'] = [
         api.run(f'{api.default_entity}/{PROJECT}/{i}').summary.get(
             KB_KEY, math.nan
@@ -157,7 +154,11 @@ def main() -> None:
         else:
             if len(g) < 3:
                 print(f'rho = {rho}%: {len(g)} seed(s) only')
-            table.append((rho, {c: (*mean_sd(g[c]), SD_DEC) for c in COLS}))
+            row = {c: (*mean_sd(g[c]), SD_DEC) for c in COLS}
+            if rho in PAPER_BASELINES and g.mb.isna().all():  # imported without logs
+                print(f'rho = {rho}%: traffic not logged here, using the printed value')
+                row['mb'] = PAPER_BASELINES[rho]['mb']
+            table.append((rho, row))
 
     ranks = {
         c: (

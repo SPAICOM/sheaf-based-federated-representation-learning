@@ -9,10 +9,10 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import pandas as pd
 
-import wandb
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 # Repository imports require the project root on sys.path.
 from src.utils.plotting import use_style  # noqa: E402
 
@@ -33,7 +33,7 @@ plt.rcParams.update(
 )
 
 ROOT = ROOT / 'results/mnist_4agents_shift'
-api = wandb.Api()
+api = store.Api()
 OUT = ROOT / 'maps'
 OUT.mkdir(parents=True, exist_ok=True)
 frames = {}

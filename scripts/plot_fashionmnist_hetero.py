@@ -1,7 +1,7 @@
 """Promoted summary of the Fashion-MNIST heterogeneity table (4 agents, shift 1.0, 40 epochs).
 
 Pulls every *finished* run of the W&B project fashionmnist_4agents_shift (crashed runs of the first,
-interrupted launch are ignored) and writes results/fashionmnist_4agents_shift/:
+interrupted launch are ignored) and writes results/fashionmnist_4agents_shift/tables/:
 
   summary.csv   one row per run: headline test metrics + pooled class-scope metrics
   table.csv/md  final table, seeds 42/43/44 at the tuned lambda: comm acc, gain over non-coop (paired by
@@ -15,15 +15,17 @@ tmp/2026-11-14_fashionmnist_noncoop.sh. Sources: LEDGER rows fashionmnist_4agent
 Usage: uv run python scripts/plot_fashionmnist_hetero.py
 """
 
+import sys
 from pathlib import Path
 
 import pandas as pd
 
-import wandb
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.utils import store  # noqa: E402
 PROJECT = 'fashionmnist_4agents_shift'
-OUT = ROOT / 'results' / PROJECT
+OUT = ROOT / 'results' / PROJECT / 'tables'
 SEEDS = [42, 43, 44]
 NONCOOP = 'NonCooperativeLearning'
 SCOPE = 'test/scope/'
@@ -59,7 +61,7 @@ COLUMNS = {
 
 def fetch():
     """All finished runs of the project, one row each (headline + scope metrics)."""
-    api = wandb.Api()
+    api = store.Api()
     proj = f'{api.default_entity}/{PROJECT}'
     rows = []
     for stub in api.runs(proj):

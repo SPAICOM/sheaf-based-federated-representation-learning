@@ -23,10 +23,10 @@ import pandas as pd
 import torch
 from omegaconf import OmegaConf
 
-import wandb
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils import store  # noqa: E402
 import plot_pilot_tsne as enc  # noqa: E402
 from multi_agent_experiment import (  # noqa: E402
     _build_agents,
@@ -148,7 +148,7 @@ def load(project, run, cfg):
         cfg, agents, neighbors, dims, _parse_per_agent_cfg(cfg)
     )
     ckpt = list(
-        (ROOT / 'logs' / project / run.id / 'checkpoints').glob(
+        store.checkpoint_dir(project, run.id).glob(
             'epoch=99*.ckpt'
         )
     )
@@ -248,7 +248,7 @@ def main():
     )
     ap.add_argument('--methods', nargs='+', default=['DiSheafFRL', 'Non-coop'])
     args = ap.parse_args()
-    api = wandb.Api()
+    api = store.Api()
     entity = api.default_entity
     done = (
         pd.read_csv(OUT)
