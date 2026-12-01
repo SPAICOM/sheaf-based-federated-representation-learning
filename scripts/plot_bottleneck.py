@@ -7,7 +7,7 @@ d/2), mean ± sd over seeds, in the look of the paper's pilot ablation figure
 (results/ablation/pilot_ablation.pdf). C_k = classes agent k trained on; i receives
 from the sender j:
 
-  bottleneck_split.{pdf,png}     the paper's fig:compression: (a) comm on C_i \ C_j,
+  bottleneck_split.{pdf,png}     the compression figure: (a) comm on C_i \ C_j,
                                  (b) comm on C_i ∩ C_j, (c) private on C_i
   bottleneck_rx_seen.{pdf,png}   same with (b) comm on C_i
   bottleneck.{pdf,png}           communication, private, comm on receiver-only classes

@@ -1,4 +1,4 @@
-r"""t-SNE of the test latents of every pair of agents of a benchmark of tab:main.
+r"""t-SNE of the test latents of every pair of agents of a benchmark.
 
 One PDF per (method, edge): results/<project>/figures/tsne/seed<s>/<method>_agents<i><j>.pdf.
 Each row is one direction sender -> receiver, drawn in the receiver's latent space:

@@ -1,16 +1,16 @@
-"""Paper table tab:comm-epochs: DiSheafFRL communicating on a share rho of the epochs (MNIST).
+"""Table of DiSheafFRL communicating on a share rho of the epochs (MNIST).
 
 Rows: rho = 0% (non-cooperative), the CEDiSheafFRL runs of ``just ablation-comm-epochs`` (wandb
 project mnist_4agents_shift, groups mnist4_ce_di_comm<rho>) and rho = 100% (DiSheafFRL). Columns:
 training traffic in MB (the logged test/train_communication_kilobytes_cumulative / 1024, which
-includes the one-off pilot exchange of the evaluation maps), the accuracies of tab:main and the
-alignment diagnostics of tab:geom (MRR, TV, mu_min), mean and s.d. over seeds, ranked as in the
+includes the one-off pilot exchange of the evaluation maps), the accuracies of the benchmark table and the
+alignment diagnostics of the alignment table (MRR, TV, mu_min), mean and s.d. over seeds, ranked as in the
 paper (src/utils/paper_tables.py): traffic, private accuracy and mu_min are not marked.
 
 Accuracies and diagnostics come from results/mnist_4agents_shift/scores/*.parquet
 (scripts/rescore_hetero.py). The 0% and 100% rows are the MNIST non_cooperative / di_sheaf_frl
-runs of tab:main when they are re-scored on this machine; otherwise the values printed in
-tab:main and tab:geom are used (PAPER_BASELINES), and the script says so.
+runs of the benchmark study when they are re-scored on this machine; otherwise the values printed in
+the benchmark tables are used (PAPER_BASELINES), and the script says so.
 
 Writes results/mnist_4agents_shift/tables/comm_epochs/{rows.tex,table.md,runs.csv}; rows.tex holds the
 row bodies of the paper's table.
@@ -61,7 +61,7 @@ PERCENT = {
 }
 SD_DEC = 3  # decimals of the s.d. of the comm-efficient rows
 
-# rho = 0% / 100% as printed in tab:main and tab:geom (MNIST), used when their runs are not
+# rho = 0% / 100% as printed in the benchmark tables (MNIST), used when their runs are not
 # re-scored here: (mean, s.d., s.d. decimals). Traffic: the logged KB of those 3-seed runs.
 PAPER_BASELINES = {
     0: {
@@ -129,7 +129,7 @@ def fmt(col: str, m: float, s: float, dec: int) -> str:
 
 
 def main() -> None:
-    """Write the rows of tab:comm-epochs."""
+    """Write the rows of the comm-epochs table."""
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument(
         '--shares',
@@ -146,7 +146,7 @@ def main() -> None:
         if g.empty and rho in PAPER_BASELINES:
             print(
                 f'rho = {rho}%: {BASELINE_GROUPS[rho]} runs not re-scored here, '
-                'using the values printed in tab:main / tab:geom'
+                'using the values printed in the benchmark tables'
             )
             table.append((rho, PAPER_BASELINES[rho]))
         elif g.empty:
@@ -172,7 +172,7 @@ def main() -> None:
     tex, md = (
         [],
         [
-            '# tab:comm-epochs: DiSheafFRL communicating on a share ρ of the 100 epochs (MNIST)',
+            '# Communication epochs: DiSheafFRL communicating on a share ρ of the 100 epochs (MNIST)',
             '',
             'Mean ± s.d. over seeds. Traffic: training payload in MB, including the one-off 17 MB pilot exchange '
             'of the evaluation maps. Ranked columns: **best group**, <u>second</u>, *third*.',

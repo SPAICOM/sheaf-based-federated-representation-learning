@@ -23,33 +23,33 @@ test *args="":
 
 # Lambda grid on seed 42, best test comm into tuned_lmb, then seeds 43/44 (scripts/tune_and_run.py);
 # resumes from the local run registry. Options: methods list, --jobs N, --grid 1e-2,1e-1, --dry-run.
-# Tab. main + Tab. geom, train one benchmark (mnist | fashionmnist | femnist | cifar10): 4 agents, 8 methods
+# Benchmarks, train one benchmark (mnist | fashionmnist | femnist | cifar10): 4 agents, 8 methods
 train-benchmark dataset *args="":
     uv run python scripts/tune_and_run.py {{dataset}} {{args}}
 
 # Re-scores every run of the four benchmarks from its checkpoint with one post-hoc protocol
 # (cached in results/<project>/scores/), then ranks the methods as in the paper.
-# Tab. main + Tab. geom → results/paper/tab_{main,geom}.{tex,md}
+# Benchmark tables → results/paper/tab_{main,geom}.{tex,md}
 tables-benchmarks:
     for p in cifar10_4agents_full femnist_4agents_shift mnist_4agents_shift fashionmnist_4agents_shift; do uv run python scripts/rescore_hetero.py $p; done
     uv run python scripts/table_main.py
 
 # Every method at the tuned_lmb of the 4-agent FEMNIST benchmark (no tuning), 3 seeds.
 # Options: methods list, --jobs N, --dry-run.
-# Fig. compression, train: FEMNIST, 2 agents with latent d / d/2, d = 8, 16, 32, 64
+# Compression, train: FEMNIST, 2 agents with latent d / d/2, d = 8, 16, 32, 64
 train-compression *args="":
     uv run python scripts/tune_and_run.py femnist --study bottleneck {{args}}
 
 # Every checkpoint is scored first (cached).
-# Fig. compression → results/femnist_2agents_bottleneck/figures/bottleneck_split.{pdf,png} + bottleneck.md
+# Compression → results/femnist_2agents_bottleneck/figures/bottleneck_split.{pdf,png} + bottleneck.md
 figure-compression:
     uv run python scripts/rescore_hetero.py femnist_2agents_bottleneck
     uv run python scripts/plot_bottleneck.py femnist
 
 # Every run lands in the wandb project and group its figure script reads. Non-coop and CenterNorm
 # DiSheafFRL at K = 4096 are the `..._check_..._p4096` runs, shared with the lambda and topology
-# studies and with rows 0% / 100% of Tab. comm-epochs.
-# Fig. ablation-pilots, train: MNIST, K = 384..4096, lambda 0.01, 3 seeds: non-coop, CenterNorm, ZCA, OLS, SWBN
+# studies and with rows 0% / 100% of the comm-epochs table.
+# Pilots ablation, train: MNIST, K = 384..4096, lambda 0.01, 3 seeds: non-coop, CenterNorm, ZCA, OLS, SWBN
 train-ablation-pilots *args="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -69,12 +69,12 @@ train-ablation-pilots *args="":
 
 # Redraws from the retained class-scope scores (results/mnist_4agents_shift/swbn_scopes/);
 # `just figure-ablation-pilots rescore` re-scores every checkpoint first (CUDA).
-# Fig. ablation-pilots → results/mnist_4agents_shift/maps/pilot_study{,_shared}.{pdf,png}
+# Pilots ablation → results/mnist_4agents_shift/maps/pilot_study{,_shared}.{pdf,png}
 figure-ablation-pilots mode="":
     uv run python scripts/plot_mnist4_swbn_scopes.py {{ if mode == "rescore" { "" } else { "--plot-only" } }}
 
 # The lambda = 0.01 points are the K = 4096 runs of train-ablation-pilots.
-# Fig. ablation-lambda, train: MNIST, K = 4096, lambda = 0.003..1, 3 seeds: CenterNorm, ZCA, OLS, SWBN
+# Lambda ablation, train: MNIST, K = 4096, lambda = 0.003..1, 3 seeds: CenterNorm, ZCA, OLS, SWBN
 train-ablation-lambda *args="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -90,13 +90,13 @@ train-ablation-lambda *args="":
     done
 
 # `just figure-ablation-lambda rescore` re-scores every checkpoint first (CUDA).
-# Fig. ablation-lambda → results/mnist_4agents_shift/maps/lambda_study{,_shared}.{pdf,png}
+# Lambda ablation → results/mnist_4agents_shift/maps/lambda_study{,_shared}.{pdf,png}
 figure-ablation-lambda mode="":
     uv run python scripts/plot_mnist4_swbn_scopes.py --study lambda {{ if mode == "rescore" { "" } else { "--plot-only" } }}
 
 # Pilot / lambda / map summary tables and run provenance (results/mnist_4agents_shift/{pilots,lambda,maps}/),
 # the inputs of the rescore mode of the two figures above (re-scores checkpoints: CUDA).
-# Fig. ablation-pilots + ablation-lambda, summary tables
+# Pilots + lambda ablations, summary tables
 tables-ablation-maps:
     uv run python scripts/plot_mnist4_pilots.py
     uv run python scripts/plot_mnist4_lambda.py
@@ -104,25 +104,25 @@ tables-ablation-maps:
 
 # Star (hub = agent 0) and ring (0-1-2-3-0), wandb projects mnist_4agents_shift_{star,ring}; the fully
 # connected arm is the K = 4096 check runs of train-ablation-pilots.
-# Fig. ablation-topology, train: MNIST, non-coop and DiSheafFRL on a star and a ring, 3 seeds
+# Topology ablation, train: MNIST, non-coop and DiSheafFRL on a star and a ring, 3 seeds
 train-ablation-topology *args="":
     for t in star ring; do uv run python scripts/multi_agent_experiment.py -m --config-name mnist_4agents_shift_$t \
         orchestrator=non_cooperative,di_sheaf_frl seed=42,43,44 \
         'study_name=${hydra:runtime.choices.orchestrator}_p${dataset.pilot_num_samples}' {{args}}; done
 
 # Redraws from results/mnist_4agents_shift/topology/per_run.csv; `rescore` re-scores the checkpoints (CUDA).
-# Fig. ablation-topology → results/mnist_4agents_shift/topology/topology_gap{,_shared}.{pdf,png}
+# Topology ablation → results/mnist_4agents_shift/topology/topology_gap{,_shared}.{pdf,png}
 figure-ablation-topology mode="":
     uv run python scripts/plot_mnist4_topology.py {{ if mode == "rescore" { "" } else { "--plot-only" } }}
 
-# CEDiSheafFRL, lambda 0.01; rho = 0% / 100% are the non-coop / DiSheafFRL runs of Tab. main.
-# Tab. comm-epochs, train: MNIST, DiSheafFRL communicating on rho = 2..80% of the 100 epochs, 3 seeds
+# CEDiSheafFRL, lambda 0.01; rho = 0% / 100% are the non-coop / DiSheafFRL runs of the benchmark study.
+# Comm-epochs table, train: MNIST, DiSheafFRL communicating on rho = 2..80% of the 100 epochs, 3 seeds
 train-ablation-comm-epochs *args="":
     uv run python scripts/multi_agent_experiment.py -m --config-name mnist_4agents_shift \
         orchestrator=ce_di_sheaf_frl orchestrator.comm_percentage=2,5,10,20,40,60,80 seed=42,43,44 \
         'study_name=mnist4_ce_di_comm${orchestrator.comm_percentage}' {{args}}
 
-# Tab. comm-epochs → results/mnist_4agents_shift/tables/comm_epochs/{rows.tex,table.md,runs.csv}
+# Comm-epochs table → results/mnist_4agents_shift/tables/comm_epochs/{rows.tex,table.md,runs.csv}
 table-comm-epochs:
     uv run python scripts/rescore_hetero.py mnist_4agents_shift --groups mnist4_ce_di_comm2,mnist4_ce_di_comm5,mnist4_ce_di_comm10,mnist4_ce_di_comm20,mnist4_ce_di_comm40,mnist4_ce_di_comm60,mnist4_ce_di_comm80
     uv run python scripts/table_comm_epochs.py

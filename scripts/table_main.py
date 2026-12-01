@@ -1,4 +1,4 @@
-r"""Paper tables tab:main (task accuracy) and tab:geom (alignment) of the four 4-agent benchmarks.
+r"""Tables of task accuracy and alignment diagnostics of the four 4-agent benchmarks.
 
 Reads results/<project>/scores/*.parquet, written by scripts/rescore_hetero.py (one post-hoc
 protocol for every method, from the final checkpoints), for
@@ -163,7 +163,7 @@ def build(
 
 
 def main() -> None:
-    """Write tab:main and tab:geom."""
+    """Write the task-accuracy and alignment tables."""
     data = load()
     OUT.mkdir(parents=True, exist_ok=True)
     note = (
@@ -171,7 +171,7 @@ def main() -> None:
         '*third* (overlapping mean ± s.d. intervals).'
     )
 
-    tex, md = [], ['# tab:main: task accuracy (%)', '', note, '']
+    tex, md = [], ['# Task accuracy (%)', '', note, '']
     for block in BLOCKS:
         t, m = build(data, MAIN, list(block))
         tex += [
@@ -195,7 +195,7 @@ def main() -> None:
     tex, md = (
         [],
         [
-            '# tab:geom: alignment diagnostics',
+            '# Alignment diagnostics',
             '',
             note + ' "–": not defined (ComFed).',
             '',
