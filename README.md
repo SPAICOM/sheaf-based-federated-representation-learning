@@ -42,7 +42,7 @@ The `setup` recipe will:
 
 After the command completes, the development environment will be ready to use. 🚀
 
-## Reproducing the paper
+## Reproducing the experiments
 
 Every study is produced by a short sequence of `just` routines: the `train-*`
 routines run the experiments (metrics also go to Weights & Biases, `wandb login`
@@ -52,7 +52,8 @@ routine.
 
 ### Where checkpoints and results live
 
-Training saves models, inference saves numbers (`src/utils/store.py`):
+Training saves models, inference saves numbers (`src/utils/store.py`). Both
+directories are gitignored and exist only on the machine that ran the experiments:
 
 ```
 checkpoints/<experiment>/<group>/[d<d>_]seed<N>_<run_id>/   final checkpoint + run.json
@@ -60,17 +61,15 @@ results/<experiment>/
     runs/<run_id>.parquet     config and metrics logged in training
     scores/<run_id>.parquet   metrics recomputed from the checkpoint
     tables/  figures/         rebuilt from the two above
-results/paper/                tab:main and tab:geom
 ```
 
 `<experiment>` is a config name of `config/hydra/`, `<group>` the `study_name`.
 
-### Paper results
+### Main experiments
 
-**Task accuracy on the four benchmarks (Tab. `tab:main`) and alignment
-diagnostics (Tab. `tab:geom`).** Train every method on each benchmark (λ grid on
-the first seed, then the other seeds at the best λ), then re-score all runs
-and rank the methods:
+**Task accuracy on the four benchmarks and alignment diagnostics.** Train every
+method on each benchmark (λ grid on the first seed, then the other seeds at the
+best λ), then re-score all runs and rank the methods:
 
 ```bash
 just train-benchmark mnist
@@ -80,24 +79,23 @@ just train-benchmark cifar10
 just tables-benchmarks
 ```
 
-**Robustness to semantic compression (Fig. `fig:compression`).** FEMNIST, two
-agents with latent dimensions d and d/2:
+**Robustness to semantic compression.** FEMNIST, two agents with latent
+dimensions d and d/2:
 
 ```bash
 just train-compression
 just figure-compression
 ```
 
-**Number of pilots (Fig. `fig:ablation-pilots`).** MNIST, non-cooperative and
-DiSheafFRL with CenterNorm, ZCA, unconstrained (OLS) maps and SWBN:
+**Number of pilots.** MNIST, non-cooperative and DiSheafFRL with CenterNorm,
+ZCA, unconstrained (OLS) maps and SWBN:
 
 ```bash
 just train-ablation-pilots
 just figure-ablation-pilots
 ```
 
-**Regularization coefficient (Fig. `fig:ablation-lambda`).** The λ = 0.01 points
-are runs of the pilot study:
+**Regularization coefficient.** The λ = 0.01 points are runs of the pilot study:
 
 ```bash
 just train-ablation-pilots
@@ -105,8 +103,8 @@ just train-ablation-lambda
 just figure-ablation-lambda
 ```
 
-**Topology (Fig. `fig:ablation-topology`).** Star and ring; the fully
-connected graph is the pilot study at 4096 pilots:
+**Topology.** Star and ring; the fully connected graph is the pilot study at
+4096 pilots:
 
 ```bash
 just train-ablation-pilots
@@ -114,8 +112,8 @@ just train-ablation-topology
 just figure-ablation-topology
 ```
 
-**Number of communication epochs (Tab. `tab:comm-epochs`).** The 0 % and 100 %
-rows are the MNIST non-cooperative and DiSheafFRL runs of `tab:main`:
+**Number of communication epochs.** The 0 % and 100 % rows are the MNIST
+non-cooperative and DiSheafFRL runs of the benchmark study:
 
 ```bash
 just train-benchmark mnist
@@ -124,17 +122,13 @@ just tables-benchmarks
 just table-comm-epochs
 ```
 
-**Compression factor of Sheaf-FMTL (App. Experimental details):**
+**Compression factor of Sheaf-FMTL:**
 
 ```bash
 just sheaf-fmtl-gamma mnist_4agents_shift fashionmnist_4agents_shift femnist_4agents_shift cifar10_4agents_full
 ```
 
-**Emergence of global agreement (App. Global sections: `fig:spectrum`,
-`fig:tv_normalized`, `fig:low_energy`).** No routine yet: the code of this
-study is not in the repository.
-
-### New experiments (not in the paper yet)
+### Additional experiments
 
 **Anchor selection.** MNIST, k-means and class-stratified anchors against the
 original pilots; the original arm and the non-cooperative runs come from the
@@ -155,10 +149,10 @@ just train-parity
 just figure-parity
 ```
 
-**t-SNE of the agent pairs.** FEMNIST and CIFAR-10 of `tab:main`, non-cooperative
-and DiSheafFRL, seed 42: one PDF per method and edge, with the sender's test
-latents mapped into the receiver's space. No training; it needs the checkpoints
-of those runs in `checkpoints/<project>/`:
+**t-SNE of the agent pairs.** FEMNIST and CIFAR-10 benchmark runs,
+non-cooperative and DiSheafFRL, seed 42: one PDF per method and edge, with the
+sender's test latents mapped into the receiver's space. No training; it needs the
+checkpoints of those runs in `checkpoints/<project>/`:
 
 ```bash
 just figure-tsne --list    # run ids, and which checkpoints are missing
@@ -177,19 +171,14 @@ just report-domainnet
 ### Notes
 
 - The figure routines of the MNIST ablations and of the anchor study redraw
-  from the per-run scores kept in the repository; add `rescore` (e.g.
+  from the per-run scores in `results/`; add `rescore` (e.g.
   `just figure-ablation-pilots rescore`) to re-score every checkpoint first
   (CUDA). `tables-benchmarks` and `table-comm-epochs` always re-score from the
   checkpoints (cached after the first time).
-- Checked against the paper: `tables-benchmarks` reproduces every cell and
-  rank group of the CIFAR-10 block of `tab:geom`, and of `tab:main` except the
-  Sheaf-FMTL row, whose printed s.d. are rounded; `table-comm-epochs`
-  reproduces the rows of `tab:comm-epochs` exactly.
 - The "CenterNorm + OLS" curves of the pilot and λ figures score the OLS runs
   through the maps saved in training; that evaluation was made by a script
-  that is not in the repository (`tmp/2026-11-12_mnist4_ols_learned.py`), so
-  `rescore` reuses its logged results.
-- The parity study's runs are not in the repository yet; its routines are
+  that is not in the repository, so `rescore` reuses its logged results.
+- The parity study's routines are smoke-tested (`just smoke-parity`).
   smoke-tested (`just smoke-parity`).
 
 ### Experiments
@@ -197,7 +186,7 @@ just report-domainnet
 | Config (`config/hydra/`) | Experiment |
 |---|---|
 | `paper_base.yaml` | shared protocol: label shift 1.0, shared pilots, CenterNorm, fully connected graph, post-hoc evaluation |
-| `mnist_4agents_shift.yaml`, `fashionmnist_4agents_shift.yaml`, `femnist_4agents_shift.yaml`, `cifar10_4agents_full.yaml` | the four benchmarks of `tab:main` |
+| `mnist_4agents_shift.yaml`, `fashionmnist_4agents_shift.yaml`, `femnist_4agents_shift.yaml`, `cifar10_4agents_full.yaml` | the four benchmarks |
 | `mnist_4agents_shift_{zca,ols}.yaml`, `mnist_4agents_mapstudy_swbn.yaml` | map ablation (ZCA whitening, unconstrained maps, learnable SWBN whitening) |
 | `mnist_4agents_shift_{star,ring}.yaml` (+ `_topology_base.yaml`) | topology ablation |
 | `mnist_4agents_shift_anchors_{kmeans,strat}.yaml` (+ `_anchors_base.yaml`) | anchor selection |
