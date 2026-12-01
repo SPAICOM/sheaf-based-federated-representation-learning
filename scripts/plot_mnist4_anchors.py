@@ -1,4 +1,4 @@
-r"""MNIST 4 agents anchor-selection ablation: original vs proto_kmeans vs stratified anchors.
+r"""MNIST 4 agents anchor-selection ablation: uniform subsampling vs proto_kmeans vs stratified anchors.
 
 DiSheafFRL (lambda .01, CenterNorm) and non-coop, K = 128/384/768/1536 pilots/anchors, 3 seeds per point.
 Reads the offline scope scores (no W&B, no checkpoints) and writes into results/mnist_4agents_shift/anchors/:
@@ -41,7 +41,7 @@ SCOPES = {
     'Both seen': 'Comm sender seen / receiver seen',
 }
 STRATEGIES = {
-    'original': ('Original (K pilots)', 'tab:blue'),
+    'original': ('Uniform subsampling', 'tab:blue'),
     'kmeans': ('K-means prototypes', 'tab:purple'),
     'strat': ('Stratified', 'tab:green'),
 }
@@ -156,7 +156,7 @@ def write_markdown(w: pd.DataFrame) -> None:
         'Both seen',
     ]
     md = [
-        '# Anchor-selection ablation: original vs proto_kmeans vs stratified',
+        '# Anchor-selection ablation: uniform subsampling vs proto_kmeans vs stratified',
         '',
         '4-agent MNIST (7 classes/agent, fully connected), lambda .01, CenterNorm, bs256, 100 epochs. Accuracy %,',
         'mean ± sample SD over seeds, pooled over the 12 directed edges (i = receiver, j = sender), rescored offline',
@@ -198,9 +198,9 @@ def write_markdown(w: pd.DataFrame) -> None:
         '',
         '- The k-means DiSheafFRL arm mixes two fit variants: cold start at K=128/384, warm start (kmeans_warm_start=true) at',
         '  K=768/1536; a warm K=128 seed-42 row is listed separately.',
-        '- Original K=384/768/1536 come from results/mnist_4agents_shift/swbn_scopes/per_run.csv; original K=128 is scored by',
+        '- Uniform-subsampling (original) K=384/768/1536 come from results/mnist_4agents_shift/swbn_scopes/per_run.csv; uniform-subsampling K=128 is scored by',
         '  scripts/score_mnist4_anchors.py.',
-        '- Original non-coop = checkpoints trained with K pilots; k-means/stratified non-coop = 4096-pilot checkpoints refit',
+        '- Uniform-subsampling non-coop = checkpoints trained with K pilots; k-means/stratified non-coop = 4096-pilot checkpoints refit',
         '  with the K-anchor selection (private accuracy is therefore identical across those two arms).',
         '- Single-seed noise floor ~±1.5 pt (3-seed SDs here are far below it).',
     ]

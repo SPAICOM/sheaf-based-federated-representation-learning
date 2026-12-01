@@ -41,6 +41,11 @@ from .logging import (
     _update_logger_config,
 )
 from .sheaf_laplacian import min_eigenvalue, sheaf_laplacian, total_variation
+from .unseen_probes import (
+    instance_retrieval,
+    label_retrieval,
+    within_probes,
+)
 
 __all__ = [
     'ClassScopeAccuracy',
@@ -62,6 +67,9 @@ __all__ = [
     'shared_anchor_rows',
     'stratified_halves',
     'within_parity',
+    'within_probes',
+    'label_retrieval',
+    'instance_retrieval',
     'sheaf_laplacian',
     'total_variation',
     'min_eigenvalue',

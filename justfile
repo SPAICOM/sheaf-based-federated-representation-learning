@@ -174,6 +174,18 @@ figure-parity:
     uv run python scripts/mnist_parity_knn.py --plot-only
     uv run python scripts/mnist_parity_probes.py
 
+# Offline probes of unseen-class structure from the saved 4-agent checkpoints (no training, no wandb):
+# few-label k-NN / k-means / linear within each agent, cross-agent retrieval through the maps.
+# Two independent parts, ~5 and ~10 min on one GPU each: `just unseen-probes mnist cross`, `... fashion within`.
+# Unseen classes, probes → results/{mnist_4agents_shift,fashionmnist_4agents_shift}/unseen/{within,cross}.csv
+unseen-probes study part:
+    uv run python scripts/unseen_probes.py --study {{study}} --part {{part}}
+
+# Tables + figures of the unseen-class probes from the cached CSVs (CPU, seconds).
+# Unseen classes, figures → results/<study>/unseen/{summary.md,unseen_within,unseen_retrieval}.{pdf,png}
+figure-unseen:
+    uv run python scripts/plot_unseen_probes.py
+
 # DomainNet, 6 agents x 6 domains
 
 # DomainNet data: the 20 best-covered classes of all six domains at 64 px → data/domainnet/dn64_k20_d6/

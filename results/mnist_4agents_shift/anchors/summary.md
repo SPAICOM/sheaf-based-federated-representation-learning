@@ -1,4 +1,4 @@
-# Anchor-selection ablation: original vs proto_kmeans vs stratified
+# Anchor-selection ablation: uniform subsampling vs proto_kmeans vs stratified
 
 4-agent MNIST (7 classes/agent, fully connected), lambda .01, CenterNorm, bs256, 100 epochs. Accuracy %,
 mean ± sample SD over seeds, pooled over the 12 directed edges (i = receiver, j = sender), rescored offline
@@ -52,8 +52,8 @@ from final checkpoints (overall Comm asserted vs remote W&B, 2e-3). `n` = number
 
 - The k-means DiSheafFRL arm mixes two fit variants: cold start at K=128/384, warm start (kmeans_warm_start=true) at
   K=768/1536; a warm K=128 seed-42 row is listed separately.
-- Original K=384/768/1536 come from results/mnist_4agents_shift/swbn_scopes/per_run.csv; original K=128 is scored by
+- Uniform-subsampling (original) K=384/768/1536 come from results/mnist_4agents_shift/swbn_scopes/per_run.csv; uniform-subsampling K=128 is scored by
   scripts/score_mnist4_anchors.py.
-- Original non-coop = checkpoints trained with K pilots; k-means/stratified non-coop = 4096-pilot checkpoints refit
+- Uniform-subsampling non-coop = checkpoints trained with K pilots; k-means/stratified non-coop = 4096-pilot checkpoints refit
   with the K-anchor selection (private accuracy is therefore identical across those two arms).
 - Single-seed noise floor ~±1.5 pt (3-seed SDs here are far below it).

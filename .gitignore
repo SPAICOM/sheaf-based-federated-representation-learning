@@ -267,6 +267,9 @@ results/mnist_4agents_shift/*
 # Anchor-selection ablation: scored runs, tables, figures (scripts/plot_mnist4_anchors.py).
 !results/mnist_4agents_shift/anchors/
 !results/mnist_4agents_shift/anchors/*.pdf
+# Unseen-class probes (scripts/unseen_probes.py, scripts/plot_unseen_probes.py): CSV caches, tables, figures.
+!results/mnist_4agents_shift/unseen/
+!results/mnist_4agents_shift/unseen/*.pdf
 results/mnist_4agents_shift/pilots/progress.txt
 
 # Promoted Fashion-MNIST heterogeneity table (summary tables only).
@@ -275,6 +278,8 @@ results/fashionmnist_4agents_shift/*
 !results/fashionmnist_4agents_shift/README.md
 !results/fashionmnist_4agents_shift/*.csv
 !results/fashionmnist_4agents_shift/table.md
+!results/fashionmnist_4agents_shift/unseen/
+!results/fashionmnist_4agents_shift/unseen/*.pdf
 !results/mnist_2agents_7v7/main/*.pdf
 !results/mnist_4agents_shift/pilots/*.pdf
 !results/mnist_4agents_shift/lambda/*.pdf
