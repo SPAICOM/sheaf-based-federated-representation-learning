@@ -14,6 +14,10 @@ src/utils/paper_tables.py) to results/paper/:
                          shared ones C_i∩C_j (ranked per dataset and column; private unmarked)
     tab_geom.tex / .md   per dataset: MRR, sheaf total variation TV and smallest Laplacian
                          eigenvalue mu_min (x1e-4) of the post-hoc maps; "--" for ComFed
+    tab_probes.tex / .md per dataset and probe (k-NN, linear): private accuracy of the agent's own
+                         latents (all classes, C_i, not C_i) and post-communication accuracy of the
+                         sender's mapped latents under the receiver's probe (all classes, C_i∩C_j,
+                         sender-only C_i∖C_j, receiver-only C_j∖C_i); see src/probing/benchmark.py
 
 The .tex files hold the row bodies only; the table environments and captions are in the paper.
 
@@ -67,6 +71,23 @@ GEOM = {
     'tv': ('TV ↓', False, True),
     'lmin': ('μ_min (×1e-4) ↓', False, True),
 }
+PROBES = {'knn': 'k-NN', 'linear': 'Linear'}
+PROBE_SCOPES = {  # (kind, scope) -> header; communication columns are ranked, private ones not
+    ('private', 'all'): 'Priv. all',
+    ('private', 'seen'): 'Priv. C_i',
+    ('private', 'unseen'): 'Priv. ¬C_i',
+    ('comm', 'all'): 'Comm. all',
+    ('comm', 'both'): 'Comm. C_i∩C_j',
+    ('comm', 'tx_only'): 'Comm. C_i∖C_j',
+    ('comm', 'rx_only'): 'Comm. C_j∖C_i',
+}
+PROBE_MAIN = {
+    probe: {
+        f'{probe}_{kind}_{scope}': (head, True, kind == 'comm')
+        for (kind, scope), head in PROBE_SCOPES.items()
+    }
+    for probe in PROBES
+}
 SCALE = {
     'private_seen': 100,
     'comm_rx_seen': 100,
@@ -75,6 +96,7 @@ SCALE = {
     'mrr': 100,
     'tv': 1,
     'lmin': 1e4,
+    **{col: 100 for cols in PROBE_MAIN.values() for col in cols},
 }
 
 
@@ -216,9 +238,29 @@ def main() -> None:
         ]
     (OUT / 'tab_geom.tex').write_text('\n'.join(tex) + '\n')
     (OUT / 'tab_geom.md').write_text('\n'.join(md))
+    tex, md = [], ['# Probe accuracy (%)', '', note, '']
+    for probe, name in PROBES.items():
+        for ds in DATASETS:
+            t, m = build(data, PROBE_MAIN[probe], [ds])
+            tex += [
+                f'% --- {name} probe, {ds}: '
+                + ', '.join(h for h, _, _ in PROBE_MAIN[probe].values()),
+                *t,
+            ]
+            head = ['method'] + [
+                f'{ds} {name} {h}' for h, _, _ in PROBE_MAIN[probe].values()
+            ]
+            md += [
+                '| ' + ' | '.join(head) + ' |',
+                '|---|' + '---:|' * (len(head) - 1),
+                *m,
+                '',
+            ]
+    (OUT / 'tab_probes.tex').write_text('\n'.join(tex) + '\n')
+    (OUT / 'tab_probes.md').write_text('\n'.join(md))
     print((OUT / 'tab_main.md').read_text())
     print((OUT / 'tab_geom.md').read_text())
-    print(f'wrote {OUT}/tab_{{main,geom}}.{{tex,md}}')
+    print(f'wrote {OUT}/tab_{{main,geom,probes}}.{{tex,md}}')
 
 
 if __name__ == '__main__':

@@ -20,6 +20,9 @@ stopped pipeline resumes where it was. Console output: ``logs/console/<sweep>_<j
     just train-benchmark mnist fedproto,comfed --dry-run  # list the jobs, train nothing
     just train-benchmark cifar10 sheaf_fmtl --override dataset.num_workers=0   # macOS: no spawn workers
 
+``--seeds 45,46`` trains those seeds only, every method at its ``tuned_lmb`` (no grid, nothing
+written to the config): the extra seeds of a finished benchmark (``just train-benchmark-seeds``).
+
 ``--study bottleneck`` (``just train-compression``) runs ``<dataset>_2agents_bottleneck``
 instead: its sweeper lists one more axis, the bottleneck config group (latent pair d, d/2),
 and every job is repeated at each of its options. Lambda is not tuned there: every method
@@ -219,9 +222,14 @@ class Pipeline:
         ):
             cfg = compose(config_name=self.config, return_hydra_config=True)
         self.config_path = CONFIG_DIR / f'{self.config}.yaml'
+        self.tuned_only = args.seeds is not None
         self.seeds = [
-            int(s) for s in str(cfg.hydra.sweeper.params.seed).split(',')
+            int(s)
+            for s in (args.seeds or str(cfg.hydra.sweeper.params.seed)).split(
+                ','
+            )
         ]
+        self.tuned = {m: float(v) for m, v in cfg.tuned_lmb.items()}
         grid = args.grid.split(',') if args.grid else cfg.lmb_tuning.grid
         self.grid = [float(x) for x in grid]
         self.no_lmb = set(cfg.lmb_tuning.no_lmb)
@@ -263,7 +271,9 @@ class Pipeline:
         self.last_start = float('-inf')
         self.launched: list[str] = []
         log(
-            f'{self.config} (wandb {cfg.logger.project}): seeds {self.seeds}, '
+            f'{self.config} (wandb {cfg.logger.project}): seeds {self.seeds}'
+            + (' at tuned_lmb, no grid' if self.tuned_only else '')
+            + ', '
             + (f'{self.axis} {self.variants}, ' if self.axis else '')
             + f'grid {[f"{x:g}" for x in self.grid]}, no lambda: {sorted(self.no_lmb)}, fixed lambda: {self.fixed}'
         )
@@ -374,7 +384,12 @@ class Pipeline:
                         lmb = None if m in self.no_lmb else self.fixed[m]
                         submit(Job(m, s, lmb, 'final', v))
         for m in self.methods if not self.axis else []:
-            if m in self.no_lmb:
+            if self.tuned_only:  # extra seeds: the lambda is already selected
+                for s in self.seeds:
+                    submit(
+                        Job(m, s, None if m in self.no_lmb else self.tuned[m], 'final')
+                    )
+            elif m in self.no_lmb:
                 for s in self.seeds:
                     submit(Job(m, s, None, 'final'))
             elif m in self.fixed:
@@ -447,6 +462,11 @@ def main() -> int:
         type=int,
         default=1,
         help='runs trained at once (default 1; raise it only if GPU memory and RAM allow)',
+    )
+    p.add_argument(
+        '--seeds',
+        help='comma-separated seeds to train at tuned_lmb, without any lambda grid '
+        '(default: the config\'s seeds, with the grid on the first)',
     )
     p.add_argument(
         '--grid',

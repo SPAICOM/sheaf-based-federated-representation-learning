@@ -12,6 +12,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.utils.paper_seeds import PAPER_SEEDS, SEEDS_TEXT  # noqa: E402
 from src.utils import store  # noqa: E402
 # Repository imports require the project root on sys.path.
 from src.utils.plotting import use_style  # noqa: E402
@@ -65,7 +66,7 @@ for method in ('zca', 'ols'):
         ]
     )
     assert all(
-        sorted(g.seed) == [42, 43, 44]
+        sorted(g.seed) == PAPER_SEEDS
         for _, g in df.groupby(['pilots', 'weight'])
     )
     (OUT / f'{method}_provenance.md').write_text(
@@ -109,7 +110,7 @@ assert len(learned) == 30, len(
     learned
 )  # (6 lambdas + 4 extra pilot counts) x 3 seeds
 assert all(
-    sorted(g.seed) == [42, 43, 44]
+    sorted(g.seed) == PAPER_SEEDS
     for _, g in learned.groupby(['pilots', 'weight'])
 )
 (OUT / 'saved_ols_provenance.md').write_text(
@@ -158,7 +159,7 @@ swbn = pd.DataFrame(
     ]
 )
 assert all(
-    sorted(g.seed) == [42, 43, 44]
+    sorted(g.seed) == PAPER_SEEDS
     for _, g in swbn.groupby(['pilots', 'weight'])
 )
 (OUT / 'swbn_provenance.md').write_text(
@@ -259,7 +260,7 @@ for study, directory, x in [
         ax.grid(alpha=0.2)
     axes[0].legend(fontsize=8)
     if study == 'lambda':
-        fig.suptitle('4096 pilots; mean ± sample SD, seeds 42/43/44')
+        fig.suptitle('4096 pilots; mean ± sample SD, seeds ' + SEEDS_TEXT)
     fig.tight_layout()
     # The figures are drawn by scripts/plot_mnist4_swbn_scopes.py (lambda_study.*: --study lambda;
     # pilot_study.*: default study) with the standard (a)/(b)/(c) class-scope panels; this script

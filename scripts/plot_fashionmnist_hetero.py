@@ -23,10 +23,11 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.utils.paper_seeds import PAPER_SEEDS, SEEDS_TEXT  # noqa: E402
 from src.utils import store  # noqa: E402
 PROJECT = 'fashionmnist_4agents_shift'
 OUT = ROOT / 'results' / PROJECT / 'tables'
-SEEDS = [42, 43, 44]
+SEEDS = PAPER_SEEDS
 NONCOOP = 'NonCooperativeLearning'
 SCOPE = 'test/scope/'
 HEADLINE = [
@@ -138,7 +139,7 @@ def main():
 
     shown = t.drop(columns='run_ids').round(3)
     (OUT / 'table.md').write_text(
-        'Fashion-MNIST, 4 agents, shift 1.0, 40 epochs. Seeds 42/43/44 at the tuned lambda '
+        f'Fashion-MNIST, 4 agents, shift 1.0, 40 epochs. Seeds {SEEDS_TEXT} at the tuned lambda '
         '(chosen on seed-42 test accuracy); %. gain = comm minus non-coop (pts), paired by seed, '
         'SD over seeds. Scope columns: both_seen = both agents trained the class; txU_rxS = sender '
         "unseen, receiver seen; priv_target = private accuracy on the agent's own target classes; "

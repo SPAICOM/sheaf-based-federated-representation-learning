@@ -48,6 +48,7 @@ from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils.paper_seeds import PAPER_SEEDS, SEEDS_TEXT  # noqa: E402
 from src.utils import store  # noqa: E402
 import plot_pilot_tsne as enc  # noqa: E402
 from multi_agent_experiment import (  # noqa: E402
@@ -64,7 +65,7 @@ from src.utils.plotting import use_style  # noqa: E402
 
 PILOTS = (384, 768, 1536, 2048, 4096)
 LAMBDAS = (0.003, 0.01, 0.03, 0.1, 0.3, 1.0)
-SEEDS = [42, 43, 44]
+SEEDS = PAPER_SEEDS
 SCOPES = ['Comm', 'Comm sender unseen / receiver seen', 'Comm receiver seen']
 # Class inside both the sender's and the receiver's target classes (C_i ∩ C_j); the "_shared" figures.
 SHARED = 'Comm sender seen / receiver seen'
@@ -755,7 +756,7 @@ summary.to_csv(OUT / 'summary.csv', index=False)
 
 order = [m for m in COLORS if m in set(summary.method)]
 lines = [
-    'Test accuracy (%), mean ± sample SD over seeds 42/43/44; '
+    f'Test accuracy (%), mean ± sample SD over seeds {SEEDS_TEXT}; '
     + (
         'lambda .01'
         if X == 'pilots'

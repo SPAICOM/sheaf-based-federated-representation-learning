@@ -15,7 +15,7 @@ logger:
 
 sheaf_fmtl_gamma: 3e-5   # SheafFMTL compression: P_ij (fp16 + fp32 update) within 10% of a 48 GB machine: d_ij 39, 3.4 GB (1e-4: d_ij 131, 11.3 GB)
 
-tuned_lmb:   # DiSheafFRL: 6-point log grid on [1e-4, 1], 2-agent version, 2048 pilots
+tuned_lmb:   # best test comm of the 7-point grid on seed 42 (results/fashionmnist_4agents_shift/tables/grid.csv), as for the other benchmarks
   non_cooperative: 0.0
   sheaf_frl: 0.01
   di_sheaf_frl: 0.1

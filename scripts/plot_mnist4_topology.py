@@ -30,6 +30,7 @@ from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils.paper_seeds import PAPER_SEEDS, SEEDS_TEXT  # noqa: E402
 from src.utils import store  # noqa: E402
 import plot_pilot_tsne as enc  # noqa: E402
 from multi_agent_experiment import (  # noqa: E402
@@ -112,7 +113,7 @@ def collect(topology):
             for r in runs
             if r.state == 'finished'
         ]
-        assert sorted(r.config['seed'] for r in runs) == [42, 43, 44], (
+        assert sorted(r.config['seed'] for r in runs) == PAPER_SEEDS, (
             project,
             group,
             [(r.id, r.state) for r in runs],
@@ -342,7 +343,7 @@ def plot_gap(frame, order, shared=False):
     for ax, (scope, title) in zip(axes, panels):
         gap = (wide[scope, 'DiSheafFRL'] - wide[scope, 'Non-coop']) * 100
         stats = [gap.loc[t] for t in order]
-        assert all(sorted(g.index) == [42, 43, 44] for g in stats)
+        assert all(sorted(g.index) == PAPER_SEEDS for g in stats)
         means, sds = [g.mean() for g in stats], [g.std(ddof=1) for g in stats]
         ax.errorbar(
             xs,
@@ -393,7 +394,7 @@ def write_tables(frame, order):
     """summary.csv and table.md from per_run rows (private + communication scopes)."""
     summary = []
     for (topology, method), g in frame.groupby(['topology', 'method']):
-        assert sorted(g.seed) == [42, 43, 44]
+        assert sorted(g.seed) == PAPER_SEEDS
         for scope in TABLE_SCOPES:
             v = g[scope] * 100
             summary.append(
@@ -409,7 +410,7 @@ def write_tables(frame, order):
     summary = pd.DataFrame(summary)
     summary.to_csv(OUT / 'summary.csv', index=False)
     lines = [
-        'Test accuracy (%), mean ± sample SD over seeds 42/43/44. 4096 pilots, lambda .01, batch 256, 100 epochs, CenterNorm, no whitening.',
+        f'Test accuracy (%), mean ± sample SD over seeds {SEEDS_TEXT}. 4096 pilots, lambda .01, batch 256, 100 epochs, CenterNorm, no whitening.',
         'Communication pooled over the directed edges of each topology (star 6, ring 8, fully connected 12) within a seed; uncertainty across seeds only.',
         '',
         '| Scope | Method | '

@@ -9,6 +9,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.utils.paper_seeds import PAPER_SEEDS, SEEDS_TEXT  # noqa: E402
 from src.utils import store  # noqa: E402
 # Repository imports require the project root on sys.path.
 from src.utils.plotting import use_style  # noqa: E402
@@ -102,7 +103,7 @@ fig.tight_layout()
 fig.savefig(out / 'metrics.png')
 fig.savefig(out / 'metrics.pdf')
 (out / 'README.md').write_text(
-    'Mean and sample SD across seeds 42/43/44. Communication agent i averages all three senders into receiver i; avg covers all twelve directed edges. Private panels evaluate each agent locally. Noncoop and lambda=.01 reuse the valid baseline runs.\n\nRun IDs: '
+    f'Mean and sample SD across seeds {SEEDS_TEXT}. Communication agent i averages all three senders into receiver i; avg covers all twelve directed edges. Private panels evaluate each agent locally. Noncoop and lambda=.01 reuse the valid baseline runs.\n\nRun IDs: '
     + ', '.join(r.id for r in selected)
     + '\n'
 )

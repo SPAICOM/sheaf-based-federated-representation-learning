@@ -16,6 +16,7 @@ from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils.paper_seeds import PAPER_SEEDS, SEEDS_TEXT  # noqa: E402
 from src.utils import store  # noqa: E402
 # Repository imports require the project root on sys.path.
 import plot_pilot_tsne as enc  # noqa: E402
@@ -133,7 +134,7 @@ for r in runs:
     del orch, agents, dm
 frame = pd.DataFrame(records)
 assert all(
-    sorted(g.seed) == [42, 43, 44]
+    sorted(g.seed) == PAPER_SEEDS
     for _, g in frame.groupby(['pilots', 'method'])
 )
 metrics = list(counts)
@@ -143,7 +144,7 @@ cols = [
     for m in ['Non-coop', 'DiSheafFRL']
 ]
 lines = [
-    'Mean ± sample SD (%), seeds 42/43/44; shift=1, batch=256, 100 epochs.',
+    f'Mean ± sample SD (%), seeds {SEEDS_TEXT}; shift=1, batch=256, 100 epochs.',
     '',
     '| Metric | ' + ' | '.join(f'{p} {m}' for p, m in cols) + ' |',
     '|---|' + '---|' * len(cols),

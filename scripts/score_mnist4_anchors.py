@@ -26,6 +26,7 @@ from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts')]
+from src.utils.paper_seeds import PAPER_SEEDS, SEEDS_TEXT  # noqa: E402
 from src.utils import store  # noqa: E402
 import plot_pilot_tsne as enc  # noqa: E402
 from multi_agent_experiment import (  # noqa: E402
@@ -243,7 +244,7 @@ def main():
         '--noncoop-seeds',
         type=int,
         nargs='+',
-        default=[42, 43, 44],
+        default=PAPER_SEEDS,
         help='non-coop rescoring seeds',
     )
     ap.add_argument('--methods', nargs='+', default=['DiSheafFRL', 'Non-coop'])

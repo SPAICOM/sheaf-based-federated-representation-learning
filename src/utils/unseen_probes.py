@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-from sklearn.cluster import KMeans
-from sklearn.metrics import normalized_mutual_info_score
 
-from .knn_probes import few_label, stratified_halves
+from src.probing import KMeansProbe, LinearProbe, two_fold
+
+from .knn_probes import few_label
 
 NS, KS, REPEATS = [1, 5, 10], [1, 5], 5
 
@@ -38,7 +38,7 @@ def linear_acc(
     l2: float = 1e-3,
     device: str = 'cpu',
 ) -> float:
-    """Test accuracy of a softmax regression (L-BFGS) on z-scored features.
+    """Test accuracy of a :class:`~src.probing.LinearProbe` fitted on the train split.
 
     Parameters
     ----------
@@ -56,29 +56,7 @@ def linear_acc(
     float
         Accuracy on ``(Zte, yte)``.
     """
-    mu, sd = Ztr.mean(0), Ztr.std(0) + 1e-6
-    xtr = torch.from_numpy((Ztr - mu) / sd).float().to(device)
-    xte = torch.from_numpy((Zte - mu) / sd).float().to(device)
-    cls = np.unique(ytr)
-    ytr_i = torch.from_numpy(np.searchsorted(cls, ytr)).to(device)
-    lin = torch.nn.Linear(xtr.shape[1], len(cls)).to(device)
-    opt = torch.optim.LBFGS(
-        lin.parameters(), max_iter=200, line_search_fn='strong_wolfe'
-    )
-
-    def closure():
-        opt.zero_grad()
-        loss = (
-            torch.nn.functional.cross_entropy(lin(xtr), ytr_i)
-            + l2 * lin.weight.pow(2).sum() / 2
-        )
-        loss.backward()
-        return loss
-
-    opt.step(closure)
-    with torch.no_grad():
-        pred = cls[lin(xte).argmax(1).cpu().numpy()]
-    return float((pred == yte).mean())
+    return LinearProbe(l2=l2, device=device).fit(Ztr, ytr).score(Zte, yte)
 
 
 def within_probes(
@@ -107,18 +85,11 @@ def within_probes(
         ('fewlabel', f'n{n}_k{k}', m)
         for (n, k), (m, _) in few_label(Z, y, NS, KS, REPEATS).items()
     ]
-    lab = KMeans(len(np.unique(y)), n_init=3, random_state=0).fit_predict(
-        unit(Z)
-    )
-    out.append(('kmeans', 'nmi', normalized_mutual_info_score(y, lab)))
-    purity = sum(np.bincount(y[lab == g]).max() for g in np.unique(lab))
-    out.append(('kmeans', 'purity', purity / len(y)))
-    a, b = stratified_halves(y)
-    accs = [
-        linear_acc(Z[f], y[f], Z[s], y[s], device=device)
-        for f, s in ((a, b), (b, a))
-    ]
-    out.append(('linear', 'acc', float(np.mean(accs))))
+    km = KMeansProbe(len(np.unique(y))).fit(Z)
+    out.append(('kmeans', 'nmi', km.score(Z, y)))
+    out.append(('kmeans', 'purity', km.purity(Z, y)))
+    lin = two_fold({0: lambda: LinearProbe(device=device)}, Z, y)[0]
+    out.append(('linear', 'acc', lin))
     return out
 
 

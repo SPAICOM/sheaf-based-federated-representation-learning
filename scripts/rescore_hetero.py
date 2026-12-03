@@ -31,6 +31,10 @@ is built for it (no tv / lmin).
                      built from the post-hoc maps (src/utils/sheaf_laplacian.py)
     tv_learned,      same from the learned restriction maps (SheafFRL /
     lmin_learned     DiSheafFRL only)
+    <probe>_<kind>_<scope>
+                     k-NN and linear probe accuracies, private and post-communication, per
+                     class scope (src/probing/benchmark.py): ``knn_private_seen``,
+                     ``linear_comm_tx_only``, ...
 
 Recomputed ``private`` / ``comm`` are checked against the logged
 ``test/avg_*_task_perf`` (|Δ| reported).
@@ -73,6 +77,7 @@ from src.communication.alignment_mixin import (  # noqa: E402
     PostTrainingAlignmentMixin,
 )
 from src.orchestrators.sheaf_frl import SheafFRL  # noqa: E402
+from src.probing import probe_accuracies  # noqa: E402
 from src.utils.class_scope import ClassScopeAccuracy  # noqa: E402
 from src.utils.sheaf_laplacian import (  # noqa: E402
     min_eigenvalue,
@@ -230,9 +235,13 @@ def score(run, project: str, device: str) -> dict[str, float]:
         scope = ClassScopeAccuracy(orch._resolve_agent_target_classes())
         for i, agent in agents.items():
             scope.add_private(i, agent.decoder(Z[i]), y)
-        for i, receivers in neighbors.items():
-            for j in receivers - {i}:
-                scope.add_comm(i, j, agents[j].decoder(orch.send_message(i, j, Z[i])), y)
+        mapped = {  # sender i's latents in receiver j's space, one entry per directed edge
+            (i, j): orch.send_message(i, j, Z[i])
+            for i, receivers in neighbors.items()
+            for j in receivers - {i}
+        }
+        for (i, j), M in mapped.items():
+            scope.add_comm(i, j, agents[j].decoder(M), y)
         acc = scope.logs('test')
         seen, unseen = scope.counts['private_seen'], scope.counts['private_unseen']
         rx_seen = ('comm_both_seen', 'comm_tx_unseen_rx_seen')  # pooled over edges
@@ -246,6 +255,15 @@ def score(run, project: str, device: str) -> dict[str, float]:
             / sum(scope.counts[k][1] for k in rx_seen),
             comm_rx_only=acc['test/scope/comm_tx_unseen_rx_seen'],
             comm_tx_only=acc['test/scope/comm_tx_seen_rx_unseen'],
+        )
+        out.update(
+            probe_accuracies(
+                {i: z.cpu().numpy() for i, z in Z.items()},
+                {edge: m.float().cpu().numpy() for edge, m in mapped.items()},
+                y.numpy(),
+                {int(i): c for i, c in orch._resolve_agent_target_classes().items()},
+                device,
+            )
         )
         if native:
             out.update(transport_misalignment(orch, Z, neighbors))
@@ -326,7 +344,7 @@ def main() -> None:
     for group in args.groups.split(','):
         for run in api.runs(args.project, filters={'group': group, 'state': 'finished'}):
             res = store.load_score(args.project, run.id)
-            stale = res is not None and 'comm_both_seen' not in res  # older column set
+            stale = res is not None and not {'comm_both_seen', 'knn_comm_all'} <= res.keys()  # older column set
             if res is None or args.force or stale:
                 if store.checkpoint(args.project, run.id) is None:
                     if res is None:

@@ -14,6 +14,9 @@ This module contains various utility functions and classes used throughout the f
     - `communication_anchor_payload`: Computes the actual transmitted anchor payload after any prototype compression
   - **Usage**: Used by `SheafFRL` to construct communication payloads, compute the per-step sheaf penalty, and align cached anchors for the epoch-end Stiefel update
 
+### Probing
+Latent-space probes now live in [`src/probing/`](../probing/): `KNNProbe`, `LinearProbe`, `MLPProbe` (supervised) and `KMeansProbe` (unsupervised), all with `fit` / `predict` / `score`, plus the two-fold, within-group and few-label protocols in `evaluate.py`. [`knn_probes.py`](knn_probes.py) and [`unseen_probes.py`](unseen_probes.py) are thin wrappers over it.
+
 ### Communication Tracking
 - [`communication.py`](communication.py): Utilities for calculating and tracking communication costs in federated learning systems.
   - **Purpose**: Monitors communication efficiency in federated learning

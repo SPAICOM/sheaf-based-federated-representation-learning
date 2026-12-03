@@ -13,6 +13,10 @@ check:
 test *args="":
     PYTHONPATH=. uv run pytest tests/ {{args}}
 
+# Seeds of every `train-*` routine (override: `just seeds=45,46 train-ablation-pilots`).
+# The extra seeds of the paper (lambda stays at tuned_lmb): `just seeds=45,46 paper-extra-seeds`.
+seeds := "42,43,44"
+
 # ── Paper results ──────────────────────────────────────────────────────────────
 # One pair of routines per result of the paper: `train-*` runs the experiment
 # (Hydra multirun; final checkpoint to checkpoints/, logged metrics to results/ and wandb),
@@ -27,9 +31,15 @@ test *args="":
 train-benchmark dataset *args="":
     uv run python scripts/tune_and_run.py {{dataset}} {{args}}
 
+# The `seeds` of a finished benchmark at its tuned_lmb (no grid), each run then scored from its
+# checkpoint with the classic and the probe metrics: `just seeds=45,46 train-benchmark-seeds mnist`.
+train-benchmark-seeds dataset *args="":
+    uv run python scripts/tune_and_run.py {{dataset}} --seeds {{seeds}} {{args}}
+    uv run python scripts/rescore_hetero.py {{ if dataset == "cifar10" { "cifar10_4agents_full" } else { dataset + "_4agents_shift" } }}
+
 # Re-scores every run of the four benchmarks from its checkpoint with one post-hoc protocol
 # (cached in results/<project>/scores/), then ranks the methods as in the paper.
-# Benchmark tables → results/paper/tab_{main,geom}.{tex,md}
+# Benchmark tables → results/paper/tab_{main,geom,probes}.{tex,md}
 tables-benchmarks:
     for p in cifar10_4agents_full femnist_4agents_shift mnist_4agents_shift fashionmnist_4agents_shift; do uv run python scripts/rescore_hetero.py $p; done
     uv run python scripts/table_main.py
@@ -55,15 +65,15 @@ train-ablation-pilots *args="":
     set -euo pipefail
     run() { uv run python scripts/multi_agent_experiment.py -m "$@" {{args}}; }
     run --config-name mnist_4agents_shift orchestrator=non_cooperative,di_sheaf_frl \
-        dataset.pilot_num_samples=384,768,1536,2048 seed=42,43,44 \
+        dataset.pilot_num_samples=384,768,1536,2048 seed={{seeds}} \
         'study_name=mnist4_di_clean_bs256_pilots_${hydra:runtime.choices.orchestrator}_p${dataset.pilot_num_samples}'
     run --config-name mnist_4agents_shift orchestrator=non_cooperative,di_sheaf_frl \
-        dataset.pilot_num_samples=4096 seed=42,43,44 \
+        dataset.pilot_num_samples=4096 seed={{seeds}} \
         'study_name=mnist4_di_clean_bs256_check_${hydra:runtime.choices.orchestrator}_p4096'
     for m in zca:mnist_4agents_shift_zca ols:mnist_4agents_shift_ols swbn:mnist_4agents_mapstudy_swbn; do
         for k in 384 768 1536 2048 4096; do
             run --config-name "${m#*:}" orchestrator=di_sheaf_frl dataset.pilot_num_samples=$k \
-                orchestrator.max_lmb=0.01 seed=42,43,44 "study_name=${m%%:*}_p${k}_l.01"
+                orchestrator.max_lmb=0.01 seed={{seeds}} "study_name=${m%%:*}_p${k}_l.01"
         done
     done
 
@@ -80,12 +90,12 @@ train-ablation-lambda *args="":
     set -euo pipefail
     run() { uv run python scripts/multi_agent_experiment.py -m "$@" {{args}}; }
     run --config-name mnist_4agents_shift orchestrator=di_sheaf_frl \
-        orchestrator.max_lmb=0.003,0.03,0.1,0.3,1 seed=42,43,44 \
+        orchestrator.max_lmb=0.003,0.03,0.1,0.3,1 seed={{seeds}} \
         'study_name=mnist4_di_clean_bs256_lambda4096_${orchestrator.max_lmb}'
     for m in zca:mnist_4agents_shift_zca ols:mnist_4agents_shift_ols swbn:mnist_4agents_mapstudy_swbn; do
         for l in 0.003:.003 0.03:.03 0.1:.1 0.3:.3 1:1; do
             run --config-name "${m#*:}" orchestrator=di_sheaf_frl dataset.pilot_num_samples=4096 \
-                orchestrator.max_lmb=${l%%:*} seed=42,43,44 "study_name=${m%%:*}_p4096_l${l#*:}"
+                orchestrator.max_lmb=${l%%:*} seed={{seeds}} "study_name=${m%%:*}_p4096_l${l#*:}"
         done
     done
 
@@ -107,7 +117,7 @@ tables-ablation-maps:
 # Topology ablation, train: MNIST, non-coop and DiSheafFRL on a star and a ring, 3 seeds
 train-ablation-topology *args="":
     for t in star ring; do uv run python scripts/multi_agent_experiment.py -m --config-name mnist_4agents_shift_$t \
-        orchestrator=non_cooperative,di_sheaf_frl seed=42,43,44 \
+        orchestrator=non_cooperative,di_sheaf_frl seed={{seeds}} \
         'study_name=${hydra:runtime.choices.orchestrator}_p${dataset.pilot_num_samples}' {{args}}; done
 
 # Redraws from results/mnist_4agents_shift/topology/per_run.csv; `rescore` re-scores the checkpoints (CUDA).
@@ -119,7 +129,7 @@ figure-ablation-topology mode="":
 # Comm-epochs table, train: MNIST, DiSheafFRL communicating on rho = 2..80% of the 100 epochs, 3 seeds
 train-ablation-comm-epochs *args="":
     uv run python scripts/multi_agent_experiment.py -m --config-name mnist_4agents_shift \
-        orchestrator=ce_di_sheaf_frl orchestrator.comm_percentage=2,5,10,20,40,60,80 seed=42,43,44 \
+        orchestrator=ce_di_sheaf_frl orchestrator.comm_percentage=2,5,10,20,40,60,80 seed={{seeds}} \
         'study_name=mnist4_ce_di_comm${orchestrator.comm_percentage}' {{args}}
 
 # Comm-epochs table → results/mnist_4agents_shift/tables/comm_epochs/{rows.tex,table.md,runs.csv}
@@ -132,6 +142,27 @@ table-comm-epochs:
 sheaf-fmtl-gamma *configs:
     uv run python scripts/sheaf_fmtl_memory.py {{configs}}
 
+# Train every paper experiment on `seeds` at the tuned lambdas, then score what rescore_hetero.py
+# covers (benchmarks, compression, comm-epochs: classic + probe metrics) and rebuild its tables.
+# The MNIST ablations and the anchor study are scored by their own figure routines
+# (`just figure-ablation-pilots rescore`, ...), which also need PAPER_SEEDS (src/utils/paper_seeds.py).
+# Long: `just launch extra_seeds 1 "just seeds=45,46 paper-extra-seeds"`.
+paper-extra-seeds:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    j() { "{{just_executable()}}" seeds={{seeds}} "$@"; }
+    for d in mnist fashionmnist femnist cifar10; do j train-benchmark-seeds "$d"; done
+    j train-compression --seeds {{seeds}}
+    j train-ablation-pilots
+    j train-ablation-lambda
+    j train-ablation-topology
+    j train-ablation-comm-epochs
+    j train-anchors
+    j train-parity
+    j tables-benchmarks
+    j figure-compression
+    j table-comm-epochs
+
 # ── New experiments (not in the paper yet) ─────────────────────────────────────
 
 # DiSheafFRL with K per-edge anchors taken from a 4096-pilot pool by k-means prototypes (warm-started
@@ -143,16 +174,16 @@ train-anchors *args="":
     set -euo pipefail
     run() { uv run python scripts/multi_agent_experiment.py -m "$@" {{args}}; }
     run --config-name mnist_4agents_shift_anchors_kmeans orchestrator=di_sheaf_frl \
-        orchestrator.num_anchors=128,384 seed=42,43,44 'study_name=K${orchestrator.num_anchors}'
+        orchestrator.num_anchors=128,384 seed={{seeds}} 'study_name=K${orchestrator.num_anchors}'
     run --config-name mnist_4agents_shift_anchors_kmeans orchestrator=di_sheaf_frl \
-        orchestrator.num_anchors=768,1536 orchestrator.kmeans_warm_start=true seed=42,43,44 \
+        orchestrator.num_anchors=768,1536 orchestrator.kmeans_warm_start=true seed={{seeds}} \
         'study_name=K${orchestrator.num_anchors}_warm'
     run --config-name mnist_4agents_shift_anchors_strat orchestrator=di_sheaf_frl \
-        orchestrator.num_anchors=128,384,768,1536 seed=42,43,44 'study_name=K${orchestrator.num_anchors}'
+        orchestrator.num_anchors=128,384,768,1536 seed={{seeds}} 'study_name=K${orchestrator.num_anchors}'
     run --config-name mnist_4agents_shift orchestrator=di_sheaf_frl dataset.pilot_num_samples=128 \
-        orchestrator.max_lmb=0.01 seed=42,43,44 study_name=cnorm_p128_l.01
+        orchestrator.max_lmb=0.01 seed={{seeds}} study_name=cnorm_p128_l.01
     run --config-name mnist_4agents_shift orchestrator=non_cooperative dataset.pilot_num_samples=128 \
-        seed=42,43,44 study_name=mnist4_di_clean_bs256_pilots_non_cooperative_p128
+        seed={{seeds}} study_name=mnist4_di_clean_bs256_pilots_non_cooperative_p128
 
 # Plots the cached class-scope scores; `just figure-anchors rescore` first scores the new checkpoints
 # (resumable, CUDA; non-coop rows re-score the K = 4096 check runs under every arm).
@@ -166,7 +197,7 @@ figure-anchors mode="":
 # cached in results/mnist_2agents_parity_d40x8/latents/; finished cells are skipped.
 # MNIST parity, train: two agents, 10 digits vs even/odd, with the 10-class k-NN probe of agent 1
 train-parity *args="":
-    uv run python scripts/mnist_parity_knn.py --seeds 42 43 44 --lmb 1e-3 4e-3 1e-2 3e-2 {{args}}
+    uv run python scripts/mnist_parity_knn.py --seeds {{replace(seeds, ",", " ")}} --lmb 1e-3 4e-3 1e-2 3e-2 {{args}}
 
 # From the cached latents, no training: 10-class, within-parity and few-label k-NN probes.
 # MNIST parity → results/mnist_2agents_parity_d40x8/{knn_vs_k,probes}.{pdf,png}
@@ -204,9 +235,9 @@ domainnet-data:
 # DomainNet, train one setup: domainnet_6agents (no label shift) | domainnet_6agents_shift
 train-domainnet setup="domainnet_6agents" *args="":
     uv run python scripts/multi_agent_experiment.py -m --config-name {{setup}} \
-        orchestrator=non_cooperative seed=42,43,44 study_name=non_cooperative {{args}}
+        orchestrator=non_cooperative seed={{seeds}} study_name=non_cooperative {{args}}
     uv run python scripts/multi_agent_experiment.py -m --config-name {{setup}} \
-        orchestrator=di_sheaf_frl orchestrator.max_lmb=0.01,0.03,0.1,0.3 seed=42,43,44 \
+        orchestrator=di_sheaf_frl orchestrator.max_lmb=0.01,0.03,0.1,0.3 seed={{seeds}} \
         study_name=di_sheaf_frl_lambda {{args}}
 
 # Per-domain scores of every run (cached) → results/<setup>/domain_scope_report.md + domain_scope.parquet.

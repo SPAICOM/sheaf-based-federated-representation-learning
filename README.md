@@ -79,6 +79,25 @@ just train-benchmark cifar10
 just tables-benchmarks
 ```
 
+Besides task accuracy, `tables-benchmarks` writes `results/paper/tab_probes.{md,tex}`: k-NN
+and linear probes of the label information in the latents, for the agent's own latents
+(private) and for the sender's latents mapped into the receiver's space (post-communication),
+per class scope (all classes, seen by both agents, seen by the sender only, ...; see
+`src/probing/benchmark.py`). They are computed by `scripts/rescore_hetero.py` together with the
+accuracies.
+
+**Extra seeds.** The λ of every method is the `tuned_lmb` of its experiment config (the one
+the existing runs used). Seeds are a `just` variable; `train-benchmark-seeds` trains them at
+`tuned_lmb` without any grid and scores each run (classic and probe metrics):
+
+```bash
+just seeds=45,46 train-benchmark-seeds mnist      # also fashionmnist, femnist, cifar10
+just seeds=45,46 paper-extra-seeds                # every train-* routine, then the tables
+```
+
+Once the runs are scored, add the seeds to `PAPER_SEEDS` in `src/utils/paper_seeds.py`: the
+ablation scripts check that each cell has exactly those seeds.
+
 **Robustness to semantic compression.** FEMNIST, two agents with latent
 dimensions d and d/2:
 
